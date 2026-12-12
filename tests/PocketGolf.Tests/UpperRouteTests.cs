@@ -6,58 +6,117 @@ namespace PocketGolf.Tests;
 
 public sealed class UpperRouteTests
 {
-    public static IEnumerable<object[]> JumpHoles() =>
-        from course in Courses.All from hole in course.Holes where hole.Deck != null select new object[] { course.Id, hole.Name };
+    public static IEnumerable<object[]> Shortcuts() =>
+        from c in Courses.All from h in c.Holes where h.Shortcut != null select new object[] { c.Id, h.Name };
 
     [Theory]
-    [MemberData(nameof(JumpHoles))]
-    public void TeeShotCanLandAndPassBothChicanesOnTheDeck(string courseId, string name)
+    [MemberData(nameof(Shortcuts))]
+    public void ThemedRouteClearsTheChicaneFromTheTee(string courseId, string name)
     {
         var hole = Courses.Get(courseId).Holes.Single(h => h.Name == name);
-        var deck = hole.Deck!;
-        int successfulCharges = 0;
-        var lastChicane = hole.Obstacles.Where(o => o.Kind == "box" && o.Z > deck.FarZ && o.Z < deck.NearZ).Min(o => o.Z);
-        // Aim down the takeoff lane. Sweep ordinary charge levels directly from the tee.
-        for (int power = 35; power <= 98 && successfulCharges < 3; power++)
+        var s = hole.Shortcut!;
+        int charges = 0;
+        var target = new Vector2(s.X, s.NearZ);
+        var start = new Vector2(hole.Tee.X, hole.Tee.Z);
+        for (int power = 32; power <= 100 && charges < 3; power++)
         {
-            var ball = new Golfer("p", "P", "classic", false)
+            var ball = new Golfer("p", "P", "classic", false) { Position = start, Velocity = Vector2.Normalize(target - start) * BallPhysics.MaxSpeed * power / 100 };
+            bool used = false;
+            for (int i = 1; i < 650; i++)
             {
-                Position = new(hole.Tee.X, hole.Tee.Z),
-                Velocity = new(0, -BallPhysics.MaxSpeed * power / 100)
-            };
-            bool launched = false, landed = false;
-            for (int i = 0; i < 650; i++)
-            {
-                BallPhysics.Step(hole, [ball], .01f, i * .01f);
-                launched |= ball.Airborne && ball.VerticalSpeed > 0;
-                landed |= launched && !ball.Airborne && Math.Abs(ball.Height - deck.Y) < .005f;
-                if (landed && ball.Position.Y < lastChicane && ball.Height >= deck.Y - .01f)
+                var prev = ball.Velocity;
+                float time = i * .01f + 3.45f / s.Rate;
+                BallPhysics.Step(hole, [ball], .01f, time);
+                used |= s.Kind switch
                 {
-                    successfulCharges++;
-                    break;
-                }
-                if (!ball.Airborne && ball.Velocity == Vector2.Zero) break;
+                    "ship" or "drawbridge" => ball.Position.Y < s.NearZ - .1f && !ball.Airborne &&
+                        ShortcutPhysics.Surface(s, ball.Position, time) is float top && Math.Abs(ball.Height - top) < .02f,
+                    "drain" or "sand" => ball.RouteProgress >= 0,
+                    "phase" => ball.PhaseSeconds > 0,
+                    "ring" => prev.Y != -12 && Math.Abs(ball.Velocity.Y + 12) < .001f && Math.Abs(ball.VerticalSpeed - 3.75f) < .001f,
+                    "ski" => ball.Airborne && ball.Position.Y < s.NearZ && ball.VerticalSpeed >= 5.6f && ball.Velocity.Y <= -15,
+                    "plunger" => ball.Velocity.Y == -19,
+                    _ => false
+                };
+                if (used && ball.Position.Y <= s.FarZ + .1f) { charges++; break; }
+                if (ball.RouteProgress < 0 && !ball.Airborne && ball.Velocity == Vector2.Zero) break;
             }
         }
-        Assert.True(successfulCharges >= 3, name);
+        Assert.True(charges >= 3, name);
     }
 
     [Theory]
-    [MemberData(nameof(JumpHoles))]
-    public void LowerRouteRemainsOpenBelowTheDeck(string courseId, string name)
+    [MemberData(nameof(Shortcuts))]
+    public void MissingTheEntryKeepsTheGroundRoutePlayable(string courseId, string name)
     {
         var hole = Courses.Get(courseId).Holes.Single(h => h.Name == name);
-        var deck = hole.Deck!;
-        var ball = new Golfer("p", "P", "classic", false)
-        {
-            Position = new(deck.X, deck.NearZ + .3f),
-            Velocity = new(0, -4)
-        };
-        for (int i = 0; i < 15; i++) BallPhysics.Step(hole, [ball], .01f);
-        Assert.True(ball.Position.Y < deck.NearZ);
-        Assert.Equal(0f, ball.Height);
+        var s = hole.Shortcut!;
+        var ground = Track.At(hole.Track, s.NearZ);
+        var side = Math.Sign(s.X - ground.X);
+        var b = new Golfer("p", "P", "classic", false) { Position = new(ground.X - side * (ground.Half - 1), s.NearZ + .3f), Velocity = new(0, -5) };
+        for (int i = 1; i <= 13; i++) BallPhysics.Step(hole, [b], .01f, i * .01f);
+        Assert.True(b.Position.Y < s.NearZ, name);
+        Assert.Equal(-1f, b.RouteProgress);
+        Assert.Equal(0f, b.PhaseSeconds);
+        Assert.Equal(0f, b.Height);
     }
 
+    [Fact]
+    public void RaisedDrawbridgeOpensAGapAtTheApproach()
+    {
+        var s = Courses.Get("castle").Holes[4].Shortcut!;
+        var approach = new Vector2(s.X, s.NearZ - .2f);
+        Assert.Equal(s.Y, ShortcutPhysics.Surface(s, approach, 0));
+        Assert.Null(ShortcutPhysics.Surface(s, approach, MathF.PI / (2 * s.Rate)));
+        Assert.True(ShortcutPhysics.Surface(s, new(s.X, s.FarZ + 2), MathF.PI / (2 * s.Rate)) > s.Y + 2);
+    }
+    [Fact]
+    public void ShipHasAPlayableTaperedBowAndASolidHull()
+    {
+        var h = Courses.Get("harbor").Holes[4];
+        var r = h.Shortcut!;
+        var side = r.X + r.Width * .37f;
+        Assert.NotNull(ShortcutPhysics.Surface(r, new(side, (r.FarZ + r.NearZ) / 2), 0));
+        Assert.Null(ShortcutPhysics.Surface(r, new(side, r.FarZ + .1f), 0));
+        var b = new Golfer("p", "P", "classic", false) { Position = new(r.X, r.NearZ + .6f), Velocity = new(0, -7) };
+        for (int i = 1; i <= 12; i++) BallPhysics.Step(h, [b], .01f);
+        Assert.True(b.Velocity.Y > 0);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(8)]
+    public void KitchenPipeCarriesBallThroughItsBendsAndReleasesIt(int holeIndex)
+    {
+        var h = Courses.Get("kitchen").Holes[holeIndex];
+        var r = h.Shortcut!;
+        var b = new Golfer("p", "P", "classic", false) { Position = new(r.X, r.NearZ + .04f), Velocity = new(0, -10) };
+        BallPhysics.Step(h, [b], .01f);
+        Assert.Equal(0f, b.RouteProgress);
+        float peak = 0;
+        for (int i = 0; i < 500 && b.RouteProgress >= 0; i++)
+        {
+            BallPhysics.Step(h, [b], .01f);
+            peak = Math.Max(peak, b.Height);
+            if (b.RouteProgress >= 0) Assert.Equal(ShortcutPhysics.PipeX(r, b.RouteProgress), b.Position.X, 3);
+        }
+        Assert.True(peak > 2.4f);
+        Assert.Equal(-1f, b.RouteProgress);
+        Assert.Equal(r.FarZ, b.Position.Y, 3);
+        Assert.True(b.Velocity.Y < 0);
+    }
+
+    [Fact]
+    public void LiftingBridgeCarriesARestingBallOnItsLeaf()
+    {
+        var h = Courses.Get("castle").Holes[4];
+        var r = h.Shortcut!;
+        var b = new Golfer("p", "P", "classic", false) { Position = new(r.X, (r.NearZ + r.FarZ) / 2), Height = r.Y };
+        for (int i = 1; i <= 65; i++) BallPhysics.Step(h, [b], .01f, i * .01f);
+        Assert.True(b.Height > r.Y + .75f);
+        Assert.Equal(ShortcutPhysics.Surface(r, b.Position, .65f)!.Value, b.Height, 2);
+    }
     [Theory]
     [InlineData("harbor")]
     [InlineData("alpine")]

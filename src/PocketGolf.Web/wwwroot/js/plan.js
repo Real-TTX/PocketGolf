@@ -1,3 +1,4 @@
+import { paintShortcut } from './shortcuts.js';
 import { hazardPose } from './track.js';
 // Readable overhead view for browsers without accelerated WebGL.
 import { looks } from './world.js';
@@ -85,14 +86,7 @@ export class PlanView {
       ctx.fillStyle = p.rail;
       ctx.fillRect(r.x - r.width / 2, r.z - r.depth / 2, r.width, r.depth);
     }
-    if (lane.deck) {
-      const d = lane.deck;
-      ctx.fillStyle = '#ffe9a876';
-      ctx.strokeStyle = '#ffecac';
-      ctx.lineWidth = 0.14;
-      ctx.fillRect(d.x - d.width / 2, d.farZ, d.width, d.nearZ - d.farZ);
-      ctx.strokeRect(d.x - d.width / 2, d.farZ, d.width, d.nearZ - d.farZ);
-    }
+    if (lane.shortcut) paintShortcut(ctx, lane.shortcut, this.state.trackTime || 0);
     if (lane.finale) {
       const f = lane.finale;
       circle(f.x, f.z, f.radius, '#e2af6c');
@@ -123,6 +117,7 @@ export class PlanView {
         ctx.lineTo(b.x + Math.cos(this.angle) * 2, b.z + Math.sin(this.angle) * 2);
         ctx.stroke();
       }
+      if (b.phased) circle(b.x, b.z, 0.49, '#b5ffc7');
       circle(b.x, b.z, 0.34, (skins[b.skin] || skins.classic).color);
     }
     ctx.restore();

@@ -106,7 +106,9 @@ function help() {
     'Kugeln können einander wegstoßen. Nach zwölf Schlägen ist die Bahn für diese Kugel beendet.',
   ])
     list.append(elem('li', sentence));
-  showDialog('So spielst du', [list]);
+  const tips =
+    state?.phase === 'playing' ? [state.hole.shortcut?.tip, state.hole.finale?.tip].filter(Boolean) : [];
+  showDialog('So spielst du', [list, ...tips.map((tip) => elem('p', tip))]);
 }
 $('help').onclick = help;
 function playerBall(id) {
@@ -477,7 +479,9 @@ function accept(s, initial = false) {
       view.setCourse(theme, s.hole);
       const p = golfer() || s.hole.tee;
       const next =
-        (s.hole.deck && s.hole.ramps[0]?.z < p.z && s.hole.ramps[0]) ||
+        (s.hole.shortcut && s.hole.ramps[0]?.z < p.z && s.hole.ramps[0]) ||
+        (s.hole.shortcut &&
+          p.z > s.hole.shortcut.nearZ && { x: s.hole.shortcut.x, z: s.hole.shortcut.nearZ }) ||
         s.hole.track.sections.find((section) => section.z < p.z - 1.5) ||
         s.hole.cup;
       angle = Math.atan2(next.z - p.z, next.x - p.x);
@@ -485,10 +489,7 @@ function accept(s, initial = false) {
       $('holeNo').textContent = 'Bahn ' + (s.holeIndex + 1) + ' / ' + s.holeCount + ' · Par ' + s.hole.par;
       $('holeName').textContent = s.hole.name;
       if (s.hole.finale) toast(s.hole.finale.tip);
-      else if (s.hole.deck)
-        toast(
-          'Zwei Wege zum Grün. Spring über die Rampe aufs Oberdeck oder spiele unten durch die Schikane.',
-        );
+      else if (s.hole.shortcut) toast(s.hole.shortcut.tip);
       else if (s.holeIndex === 0) toast(s.hole.track.tip);
     }
     view.frame(s, mine(), angle, canShoot());

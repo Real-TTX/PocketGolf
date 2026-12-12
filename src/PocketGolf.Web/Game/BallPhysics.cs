@@ -13,6 +13,9 @@ internal sealed class Golfer(string id, string name, string skin, bool isBot)
     public float Height;
     public float VerticalSpeed;
     public bool Airborne;
+    public float RouteProgress = -1;
+    public float RouteSpeed;
+    public float PhaseSeconds;
     public int Strokes;
     public bool Holed;
     public bool Capped;
@@ -33,26 +36,31 @@ internal static class BallPhysics
     {
         foreach (var ball in players)
         {
-            if (ball.Holed || !ball.Airborne && ball.Velocity == Vector2.Zero) continue;
+            if (ball.Holed) continue;
+            ball.PhaseSeconds = Math.Max(0, ball.PhaseSeconds - dt);
+            if (ball.RouteProgress >= 0) { ShortcutPhysics.Transit(hole, ball, dt); continue; }
+            var onBridge = ShortcutPhysics.RideBridge(hole.Shortcut, ball, time, dt);
+            if (!onBridge && !ball.Airborne && ball.Velocity == Vector2.Zero) continue;
             var previous = ball.Position;
-            Move(hole, ball, dt);
+            Move(hole, ball, dt, time, onBridge);
+            ShortcutPhysics.Enter(hole, ball, previous);
             FinalePhysics.Cross(hole, ball, previous, time);
             Capture(hole, ball);
         }
 
         for (var i = 0; i < players.Count; i++)
         {
-            if (players[i].Holed) continue;
+            if (players[i].Holed || players[i].RouteProgress >= 0) continue;
             for (var j = i + 1; j < players.Count; j++)
             {
-                if (!players[j].Holed) Collide(players[i], players[j]);
+                if (!players[j].Holed && players[j].RouteProgress < 0) Collide(players[i], players[j]);
             }
         }
 
         // A ball touching a wall can also be nudged by another ball in the same step.
         foreach (var ball in players)
         {
-            if (ball.Holed) continue;
+            if (ball.Holed || ball.RouteProgress >= 0) continue;
             Track.Rails(hole, ball);
             foreach (var obstacle in hole.Obstacles)
                 BounceObstacle(hole, ball, obstacle);
@@ -65,12 +73,12 @@ internal static class BallPhysics
         }
     }
 
-    private static void Move(Hole hole, Golfer ball, float dt)
+    private static void Move(Hole hole, Golfer ball, float dt, float time, bool onBridge)
     {
         var oldHeight = ball.Height;
         var oldPosition = ball.Position;
         var leftRamp = RampAt(hole, oldPosition);
-        if (!ball.Airborne) { var grade = Track.Slope(hole, oldPosition.Y); ball.Velocity.Y -= hole.Track.Gravity * grade / (1 + grade * grade) * dt; }
+        if (!ball.Airborne) { var grade = onBridge ? MathF.Tan(ShortcutPhysics.Angle(hole.Shortcut!, time)) : Track.Slope(hole, oldPosition.Y); ball.Velocity.Y -= hole.Track.Gravity * grade / (1 + grade * grade) * dt; }
         if (!ball.Airborne && leftRamp != null)
         {
             var slope = leftRamp.Height / leftRamp.Depth;
@@ -95,7 +103,8 @@ internal static class BallPhysics
         // of a wedge remain solid when approached from below.
         var climb = nextRamp == null ? 0 : Math.Max(0, oldPosition.Y - ball.Position.Y) * nextRamp.Height / nextRamp.Depth;
         var surfaceChange = Track.Floor(hole, ball.Position.Y) - Track.Floor(hole, oldPosition.Y);
-        var support = SupportHeight(hole, ball.Position, oldHeight + Math.Max(0, surfaceChange) + climb + .012f);
+        if (onBridge) surfaceChange = (ball.Position.Y - oldPosition.Y) * MathF.Tan(ShortcutPhysics.Angle(hole.Shortcut!, time));
+        var support = SupportHeight(hole, ball.Position, oldHeight + Math.Max(0, surfaceChange) + climb + .012f, time, ball.PhaseSeconds > 0);
         if (!ball.Airborne && oldHeight + surfaceChange > support + .012f && (leftRamp == null || leftRamp != nextRamp))
         {
             ball.Airborne = true;
@@ -115,17 +124,30 @@ internal static class BallPhysics
         }
         else
             ball.Height = support;
-        if (hole.Deck is { } deck && InsideDeck(deck, ball.Position) &&
-            oldHeight + 2 * Radius <= deck.Y - .21f && ball.Height + 2 * Radius >= deck.Y - .22f && ball.VerticalSpeed > 0)
+        var top = ShortcutPhysics.Surface(hole.Shortcut, ball.Position, time);
+        if (top is float roof)
         {
-            ball.Height = deck.Y - .22f - 2 * Radius;
-            ball.VerticalSpeed *= -.55f;
+            if (oldHeight + 2 * Radius <= roof - .21f && ball.Height + 2 * Radius >= roof - .22f && ball.VerticalSpeed > 0)
+            {
+                ball.Height = roof - .22f - 2 * Radius; ball.VerticalSpeed *= -.55f;
+            }
+            if (ShortcutPhysics.Surface(hole.Shortcut, oldPosition, time) == null && ball.Height < roof - .015f && ball.Height + 2 * Radius > roof - .22f)
+            {
+                ball.Position = oldPosition;
+                var route = hole.Shortcut!;
+                var normal = oldPosition.Y > ShortcutPhysics.TipZ(route, time) ? Vector2.UnitY :
+                    oldPosition.Y < route.FarZ ? -Vector2.UnitY : new Vector2(Math.Sign(oldPosition.X - route.X), 0);
+                Reflect(ball, normal);
+            }
         }
-        // The narrow edge is solid between its top and underside. The low lane stays open.
-        if (hole.Deck is { } ledge && !InsideDeck(ledge, oldPosition) &&
-            ball.Height < ledge.Y - .015f && ball.Height + 2 * Radius > ledge.Y - .22f)
-            BounceBox(ball, new(ledge.X, (ledge.NearZ + ledge.FarZ) / 2),
-                new(ledge.Width / 2, (ledge.NearZ - ledge.FarZ) / 2));
+        if (hole.Shortcut is { Kind: "ship" } ship && ball.Height < ship.Y - .02f &&
+            ball.Height + 2 * Radius > .24f && ball.Position.Y >= ship.FarZ - Radius && ball.Position.Y <= ship.NearZ + Radius)
+        {
+            float immersion = Math.Clamp((ball.Height + 2 * Radius - .24f) / (ship.Y - .46f), 0, 1);
+            float hull = ShortcutPhysics.HalfWidth(ship, ball.Position.Y) * float.Lerp(.52f, 1, immersion);
+            BounceBox(ball, new(ship.X, (ship.NearZ + ship.FarZ) / 2), new(hull, (ship.NearZ - ship.FarZ) / 2));
+        }
+        ShortcutPhysics.PipeWall(hole, ball, oldPosition);
         var span = hole.Track.Span;
         if (span.Kind == "tunnel")
         {
@@ -147,9 +169,6 @@ internal static class BallPhysics
         BlockRampSides(hole, ball);
     }
 
-    private static bool InsideDeck(UpperDeck deck, Vector2 p) =>
-        Math.Abs(p.X - deck.X) <= deck.Width / 2 && p.Y <= deck.NearZ && p.Y >= deck.FarZ;
-
     private static Ramp? RampAt(Hole hole, Vector2 position)
     {
         foreach (var r in hole.Ramps)
@@ -160,14 +179,14 @@ internal static class BallPhysics
 
     private static float RampHeight(Ramp r, float z) => r.Height * Math.Clamp(.5f - (z - r.Z) / r.Depth, 0, 1);
 
-    private static float SupportHeight(Hole hole, Vector2 pos, float ceiling)
+    private static float SupportHeight(Hole hole, Vector2 pos, float ceiling, float time, bool phased)
     {
         var ramp = RampAt(hole, pos);
         var rampY = ramp == null ? 0 : RampHeight(ramp, pos.Y);
         var floor = Track.Floor(hole, pos.Y);
         var support = floor + rampY <= ceiling ? floor + rampY : floor;
-        if (hole.Deck is { } deck && deck.Y <= ceiling && InsideDeck(deck, pos))
-            support = Math.Max(support, deck.Y);
+        if (ShortcutPhysics.Surface(hole.Shortcut, pos, time) is float topY && topY <= ceiling) support = Math.Max(support, topY);
+        if (phased) return support;
         foreach (var obstacle in hole.Obstacles)
         {
             var top = Track.Floor(hole, obstacle.Z) + obstacle.Height;
@@ -203,7 +222,7 @@ internal static class BallPhysics
 
     private static void BounceObstacle(Hole hole, Golfer ball, Obstacle obstacle)
     {
-        if (ball.Height >= Track.Floor(hole, obstacle.Z) + obstacle.Height - .012f) return;
+        if (ball.PhaseSeconds > 0 || ball.Height >= Track.Floor(hole, obstacle.Z) + obstacle.Height - .012f) return;
         var center = new Vector2(obstacle.X, obstacle.Z);
         var delta = ball.Position - center;
         if (obstacle.Kind == "post")

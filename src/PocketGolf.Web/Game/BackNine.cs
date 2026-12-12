@@ -1,19 +1,17 @@
 namespace PocketGolf.Web.Game;
 
-// Heights refer to the top of the deck. Players can roll under it, land on it or fall off either side.
-public sealed record UpperDeck(float X, float NearZ, float FarZ, float Width, float Y);
 public sealed record Finale(string Kind, float X, float Z, float Radius, GroundPoint Exit, string Tip);
 
 internal static class BackNine
 {
     // Bend is the ground route's outer turn, Green the return turn into the cup.
     // The width of the landing strip and the length of the approach are authored per hole.
-    private sealed record Card(string Name, int Length, float Bend, float Green, float Rise, string Span, string Mover, float DeckWidth = 0);
+    private sealed record Card(string Name, int Length, float Bend, float Green, float Rise, string Span, string Mover, float RouteWidth = 0);
     private static readonly Dictionary<string, Card[]> Cards = new()
     {
         ["harbor"] = [
             new("Fischmarkt-Slalom", 37, -5, 3, 1, "tunnel", "slide"),
-            new("Über die Frachtluke", 44, 5, -4, 1.5f, "bridge", "gate", 3.8f),
+            new("Sprung auf den Frachter", 44, 5, -4, 1.5f, "bridge", "gate", 3.8f),
             new("Backbord bei Flut", 42, -7, -2, 2, "bridge", "swing"),
             new("Der Klüverbaum", 48, -5, 6, 2, "ridge", "slide", 2.4f),
             new("Lotsenkehre", 46, 7, -5, 2.7f, "bridge", "spin"),
@@ -48,7 +46,7 @@ internal static class BackNine
             new("Im Auge des Sandsturms", 54, -8, 6, 2.5f, "ridge", "slide", 3.3f)],
         ["castle"] = [
             new("Im Burggraben", 39, 5, -4, 1.3f, "tunnel", "gate"),
-            new("Über den Wehrgang", 45, -5, 5, 2, "bridge", "swing", 3.7f),
+            new("Die erste Zugbrücke", 45, -5, 5, 2, "bridge", "swing", 3.7f),
             new("Der Kräutergarten", 40, -7, -2, 1.5f, "ridge", "slide"),
             new("Schuss zur Bastion", 48, 6, -5, 2.6f, "bridge", "spin", 2.5f),
             new("Wendeltor", 46, 7, -6, 2.7f, "tunnel", "gate"),
@@ -62,7 +60,7 @@ internal static class BackNine
             new("Das Spiegelmoor", 53, -7, 7, 1.7f, "bridge", "swing", 3.1f)],
         ["kitchen"] = [
             new("Besteckschublade", 36, -5, 4, 1, "tunnel", "slide"),
-            new("Auf die Keksplatte", 42, 5, -4, 1.4f, "bridge", "spin", 3.8f),
+            new("Abfluss unter der Keksplatte", 42, 5, -4, 1.4f, "bridge", "spin", 3.8f),
             new("Pfeffermühlen-Pass", 40, -7, -2, 1.8f, "ridge", "swing"),
             new("Die Kuchengabel", 46, -5, 6, 2, "bridge", "gate", 2.6f),
             new("Spülbecken-Slalom", 43, 7, -6, 2.3f, "tunnel", "slide"),
@@ -81,30 +79,32 @@ internal static class BackNine
         var length = card.Length;
         float Z(float t) => (.5f - t) * length;
         Section S(float t, float x, float half, float y = 0) => new(Z(t), x, half, y);
-        bool jump = card.DeckWidth > 0;
+        bool hasShortcut = card.RouteWidth > 0;
         var side = Math.Sign(card.Bend);
         var lane = side * (index == 3 ? 2.1f : 1.4f);
         var lip = Z(index switch { 1 => .25f, 3 => .22f, _ => .19f });
-        // The middle bay contains a low chicane. Its upper deck crosses both barricades.
+        // Each shortcut starts before the chicane and ends beyond its second barrier.
         float gap = index == 3 ? 4.1f : world is "lunar" or "alpine" ? 4.2f : 2.8f;
-        float deckY = world switch { "alpine" => 2.6f, "lunar" => 2.7f, "comic" => 2.1f, _ => 2.45f };
-        var deck = jump ? new UpperDeck(lane, lip - gap, Z(index == 5 ? .63f : .60f), card.DeckWidth, deckY) : null;
-        var floor = jump ? 0 : card.Rise;
+        float height = world switch { "castle" => 1.65f, "lunar" => 2.7f, _ => 2.45f };
+        var entry = world switch { "alpine" => lip - .32f, "castle" => lip, _ => lip - gap };
+        var route = hasShortcut ? ShortcutPhysics.Design(world, lane, entry, Z(index == 5 ? .63f : .60f), card.RouteWidth,
+            height, index) : null;
+        var floor = hasShortcut ? 0 : card.Rise;
         Section[] sections = [
-            S(0,0,3.8f), S(.15f,0,4.6f), S(.26f,jump ? 0 : -card.Bend*.56f,5.6f),
-            S(.38f, jump ? side*1.1f : card.Bend*.5f,6,floor),
-            S(.53f, jump ? side*1.5f : card.Bend,6,floor),
-            S(.64f, card.Bend*.7f,4.8f,jump ? 0 : floor*.35f),
+            S(0,0,3.8f), S(.15f,0,4.6f), S(.26f,hasShortcut ? 0 : -card.Bend*.56f,5.6f),
+            S(.38f, hasShortcut ? side*1.1f : card.Bend*.5f,6,floor),
+            S(.53f, hasShortcut ? side*1.5f : card.Bend,6,floor),
+            S(.64f, card.Bend*.7f,4.8f,hasShortcut ? 0 : floor*.35f),
             S(.73f,card.Bend,4.25f,card.Rise), S(.86f,card.Green,4,0),
             S(1,card.Green,3,0)];
-        // On jump holes the scenic span lies after the landing, clear of the flight path.
-        int spanStart = jump ? 5 : 3;
-        if (jump && card.Span == "tunnel") sections[6] = sections[6] with { Y = sections[5].Y };
+        // Keep the scenic span beyond the shortcut exit.
+        int spanStart = hasShortcut ? 5 : 3;
+        if (hasShortcut && card.Span == "tunnel") sections[6] = sections[6] with { Y = sections[5].Y };
         var mover = new Mechanism(card.Mover, card.Green, Z(.88f), index == 5 ? 2.1f : 1.45f,
             .75f + index * .11f);
         var lie = home.Lie with { X = sections[6].X - side * 1.4f, Z = sections[6].Z };
         var track = home with { Sections = sections, Span = new(card.Span, spanStart, spanStart + 1), Mover = mover, Lie = lie };
-        Obstacle[] obstacles = jump ? [
+        Obstacle[] obstacles = hasShortcut ? [
             new("box",lane+side*1.25f,Z(.39f),4.3f,1,1.05f),
             new("box",lane-side*1.3f,Z(.54f),4.4f,1,1.05f)
         ] : [
@@ -112,6 +112,14 @@ internal static class BackNine
             new("box",sections[3].X+side*1.65f,Z(.38f),4.6f,1.1f,1.25f),
             new("post",sections[4].X-side*1.4f,Z(.53f),2.9f,2.9f,1.7f)
         ];
+        if (route is { Kind: "ship" } ship)
+        {
+            obstacles = [.. obstacles.Select((o, i) => new Obstacle("post", lane + (i == 0 ? 1 : -1) * side * (ship.Width / 2 + 1.35f), o.Z, 1.3f, 1.3f, 1.1f))];
+        }
+        if (route is { Kind: "plunger" })
+        {
+            obstacles = [.. obstacles.Select((o, i) => o with { X = lane - side * (i == 0 ? 1.65f : 2.6f) })];
+        }
         var cup = new GroundPoint(card.Green, Z(.94f));
         var finale = index == 5 ? MakeFinale(world, sections[6], cup) : null;
         if (finale != null)
@@ -135,12 +143,17 @@ internal static class BackNine
                     new("post",approach.X+3,approach.Z,1.8f,1.8f,1.4f)];
         }
         return new Hole(card.Name, index == 5 ? 5 : length >= 45 ? 4 : 3, 29, length,
-            new(jump ? lane : 0, Z(.065f)), cup, .62f, obstacles)
+            new(hasShortcut ? lane : 0, Z(.065f)), cup, .62f, obstacles)
         {
             Track = track,
-            Deck = deck,
+            Shortcut = route,
             Finale = finale,
-            Ramps = jump ? [new(lane, lip + 2, 2.5f, 4, 1.7f)] : []
+            Ramps = route?.Kind switch
+            {
+                "ship" or "ski" or "ring" => [new(lane, lip + 2, 2.5f, 4, 1.7f)],
+                "drawbridge" => [new(lane, lip + 2, card.RouteWidth, 4, route.Y)],
+                _ => []
+            }
         };
     }
 

@@ -6,7 +6,7 @@ public sealed record Ramp(float X, float Z, float Width, float Depth, float Heig
 public sealed record Hole(string Name, int Par, float Width, float Length, GroundPoint Tee,
     GroundPoint Cup, float CupRadius, IReadOnlyList<Obstacle> Obstacles)
 {
-    public UpperDeck? Deck { get; init; }
+    public Shortcut? Shortcut { get; init; }
     public Finale? Finale { get; init; }
     public Layout Track { get; init; } = null!;
     public IReadOnlyList<Ramp> Ramps { get; init; } = Array.Empty<Ramp>();

@@ -132,6 +132,12 @@ function makeBall(id) {
   mesh.castShadow = true;
   mesh.position.y = 0.32;
   root.add(mesh);
+  const aura = new T.Sprite(haloMaterial('neon'));
+  aura.scale.setScalar(1.55);
+  aura.position.y = 0.32;
+  aura.visible = false;
+  root.add(aura);
+  mesh.userData.phaseAura = aura;
   const shadow = new T.Mesh(diskGeometry, shadowMaterial);
   shadow.scale.set(0.4, 0.26, 1);
   shadow.position.set(0.085, 0.021, 0.075);
@@ -287,6 +293,7 @@ export class CourseView {
     const ease = 1 - Math.exp(-14 * dt);
     for (const b of this.balls.values()) {
       const { x, z, vx, vz } = b.player;
+      b.mesh.userData.phaseAura.visible = Boolean(b.player.phased);
       const oldX = b.root.position.x,
         oldZ = b.root.position.z;
       b.root.position.x = T.MathUtils.lerp(oldX, x, ease);

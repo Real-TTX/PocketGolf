@@ -4,7 +4,7 @@ namespace PocketGolf.Web.Game;
 
 public sealed record PlayerSnapshot(string Id, string Name, string Skin, bool IsBot, float X, float Z,
     float Vx, float Vz, int Strokes, int Total, bool Holed, IReadOnlyList<int> Scores, int Wins, bool Capped,
-    float Y, float Vy);
+    float Y, float Vy, bool Phased);
 
 public sealed record RoomSnapshot(string Code, string CourseId, string Mode, string Phase, string? HostId,
     string? ActivePlayerId, int HoleIndex, int HoleCount, Hole Hole, int MaxPlayers,
@@ -206,6 +206,7 @@ public sealed class GameRoom
             p.Velocity = Vector2.Zero;
             p.VerticalSpeed = 0;
             p.Airborne = false;
+            p.RouteProgress = -1; p.PhaseSeconds = 0;
             p.Strokes = 0;
             p.Holed = p.Capped = false;
             p.BotDelay = .9 + .32 * i;
@@ -224,7 +225,7 @@ public sealed class GameRoom
     private bool CanHit(Golfer p) => !p.Holed && !IsMoving(p) &&
         (_mode == "simultaneous" || _activeId == p.Id && !_turnInFlight && !_players.Any(IsMoving));
 
-    private static bool IsMoving(Golfer p) => p.Airborne || p.Velocity != Vector2.Zero;
+    private static bool IsMoving(Golfer p) => p.RouteProgress >= 0 || p.Airborne || p.Velocity != Vector2.Zero;
 
     private bool Step()
     {
@@ -330,5 +331,5 @@ public sealed class GameRoom
         Array.AsReadOnly(_players.Select(p => new PlayerSnapshot(p.Id, p.Name, p.Skin, p.IsBot,
             p.Position.X, p.Position.Y, p.Velocity.X, p.Velocity.Y, p.Strokes,
             p.Scores.Sum() + (_holeScored ? 0 : p.Strokes), p.Holed,
-            Array.AsReadOnly(p.Scores.ToArray()), p.Wins, p.Capped, p.Height, p.VerticalSpeed)).ToArray()), _winnerIds, _revision, _trackTime);
+            Array.AsReadOnly(p.Scores.ToArray()), p.Wins, p.Capped, p.Height, p.VerticalSpeed, p.PhaseSeconds > 0)).ToArray()), _winnerIds, _revision, _trackTime);
 }
