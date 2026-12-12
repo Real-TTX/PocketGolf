@@ -1,72 +1,179 @@
 <!doctype html>
 <html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#183c37">
-  <meta name="matgame-game" content="pocketgolf">
-  <meta name="description" content="Spiele 3D-Minigolf auf fünf Themenkursen, alleine, mit Freunden oder gegen Bots.">
-  <title>PocketGolf · Matgame</title>
-  <link rel="icon" href="img/mark.svg" type="image/svg+xml">
-  <link rel="preload" href="fonts/barlow-condensed-800i.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/putt.css">
-  <script defer src="lib/signalr/signalr.min.js"></script>
-  <script type="module" src="js/client.js"></script>
-</head>
-<body>
-  <header class="topbar"><div class="topinner">
-    <a class="brand" href="./" aria-label="PocketGolf Clubhaus"><img src="img/mark.svg" alt="" width="31" height="31">POCKET<span>GOLF</span></a>
-    <nav aria-label="Spielmenü"><button type="button" class="navbtn selected" id="clubNav">Clubhaus</button><button type="button" class="navbtn" id="skinNav">Meine Kugel</button></nav>
-    <div class="topright"><a href="/Admin/PocketGolf" id="adminLink" hidden>Verwaltung</a><button type="button" id="help" class="help" aria-label="Spielanleitung öffnen">?</button><span class="avatar" id="avatar" title="Spielerprofil">P</span></div>
-  </div></header>
-  <main class="wrap" id="home">
-    <div class="pagetitle"><h1>Clubhaus</h1><a href="/" class="backlink">← Matgame</a></div>
-    <div class="topgrid">
-      <article class="feature" id="feature" aria-label="Ausgewählter Kurs">
-        <img id="heroImg" alt="" src="img/alpine.webp">
-        <div class="counter"><i></i><span id="courseIndex">KURS 01 / 05</span></div>
-        <div class="featurefooter"><div><div class="heroMeta" id="heroMeta">Low Poly · 3 Bahnen</div><h2 id="heroTitle">Alpengrün</h2></div>
-        <div class="arrows"><button type="button" id="prev" aria-label="Vorheriger Kurs">‹</button><button type="button" id="next" aria-label="Nächster Kurs">›</button></div></div>
-      </article>
-      <section class="setup card">
-        <div class="paneltitle"><span class="flagicon" aria-hidden="true">⚑</span><h2>Runde spielen</h2></div>
-        <div class="seg" role="group" aria-label="Lobbyaktion"><button id="newTab" aria-pressed="true">Erstellen</button><button id="joinTab" aria-pressed="false">Beitreten</button></div>
-        <form id="createForm">
-          <label for="mode">Spielmodus</label>
-          <select id="mode"><option value="simultaneous">Alle gleichzeitig</option><option value="turns">Nacheinander</option><option value="duel">Duell · 1 gegen 1</option></select>
-          <div class="botsrow"><div><label for="botCount">Bots</label><small>Freie Plätze auffüllen</small></div><div class="stepper"><button type="button" id="minus" aria-label="Weniger Bots">−</button><output id="botCount">0</output><button type="button" id="plus" aria-label="Mehr Bots">+</button></div></div>
-          <button type="submit" class="primary" id="createBtn">Lobby erstellen <span>↗</span></button>
-        </form>
-        <form id="joinForm" hidden>
-          <label for="joinCode">Lobby-Code</label>
-          <input id="joinCode" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Code eingeben" required>
-          <button class="primary" type="submit">Lobby beitreten <span>↗</span></button>
-          <button class="linkbtn" id="browse" type="button">Offene Lobbys ansehen</button>
-        </form>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#183c37" />
+    <meta name="matgame-game" content="pocketgolf" />
+    <meta
+      name="description"
+      content="Spiele 3D-Minigolf auf fünf Themenkursen, alleine, mit Freunden oder gegen Bots."
+    />
+    <title>PocketGolf · Matgame</title>
+    <link rel="icon" href="img/mark.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/barlow-condensed-800i.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/putt.css" />
+    <script defer src="lib/signalr/signalr.min.js"></script>
+    <script type="module" src="js/client.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topinner">
+        <a class="brand" href="./" aria-label="PocketGolf Clubhaus"
+          ><img src="img/mark.svg" alt="" width="31" height="31" />POCKET<span>GOLF</span></a
+        >
+        <nav aria-label="Spielmenü">
+          <button type="button" class="navbtn selected" id="clubNav">Clubhaus</button
+          ><button type="button" class="navbtn" id="skinNav">Meine Kugel</button>
+        </nav>
+        <div class="topright">
+          <a href="/Admin/PocketGolf" id="adminLink" hidden>Verwaltung</a
+          ><button type="button" id="help" class="help" aria-label="Spielanleitung öffnen">?</button
+          ><span class="avatar" id="avatar" title="Spielerprofil">P</span>
+        </div>
+      </div>
+    </header>
+    <main class="wrap" id="home">
+      <div class="pagetitle">
+        <h1>Clubhaus</h1>
+        <a href="/" class="backlink">← Matgame</a>
+      </div>
+      <div class="topgrid">
+        <article class="feature" id="feature" aria-label="Ausgewählter Kurs">
+          <img id="heroImg" alt="" src="img/alpine.webp" />
+          <div class="counter"><i></i><span id="courseIndex">KURS 01 / 05</span></div>
+          <div class="featurefooter">
+            <div>
+              <div class="heroMeta" id="heroMeta">Low Poly · 3 Bahnen</div>
+              <h2 id="heroTitle">Alpengrün</h2>
+            </div>
+            <div class="arrows">
+              <button type="button" id="prev" aria-label="Vorheriger Kurs">‹</button
+              ><button type="button" id="next" aria-label="Nächster Kurs">›</button>
+            </div>
+          </div>
+        </article>
+        <section class="setup card">
+          <div class="paneltitle">
+            <span class="flagicon" aria-hidden="true">⚑</span>
+            <h2>Runde spielen</h2>
+          </div>
+          <div class="seg" role="group" aria-label="Lobbyaktion">
+            <button id="newTab" aria-pressed="true">Erstellen</button
+            ><button id="joinTab" aria-pressed="false">Beitreten</button>
+          </div>
+          <form id="createForm">
+            <label for="mode">Spielmodus</label>
+            <select id="mode">
+              <option value="simultaneous">Alle gleichzeitig</option>
+              <option value="turns">Nacheinander</option>
+              <option value="duel">Duell · 1 gegen 1</option>
+            </select>
+            <div class="botsrow">
+              <div><label for="botCount">Bots</label><small>Freie Plätze auffüllen</small></div>
+              <div class="stepper">
+                <button type="button" id="minus" aria-label="Weniger Bots">−</button
+                ><output id="botCount">0</output
+                ><button type="button" id="plus" aria-label="Mehr Bots">+</button>
+              </div>
+            </div>
+            <button type="submit" class="primary" id="createBtn">Lobby erstellen <span>↗</span></button>
+          </form>
+          <form id="joinForm" hidden>
+            <label for="joinCode">Lobby-Code</label>
+            <input
+              id="joinCode"
+              autocomplete="off"
+              autocapitalize="characters"
+              maxlength="12"
+              placeholder="Code eingeben"
+              required
+            />
+            <button class="primary" type="submit">Lobby beitreten <span>↗</span></button>
+            <button class="linkbtn" id="browse" type="button">Offene Lobbys ansehen</button>
+          </form>
+        </section>
+      </div>
+      <section class="gallery">
+        <div class="sectiontitle">
+          <h2>Kursauswahl</h2>
+          <span id="courseCount">5 Kurse</span>
+        </div>
+        <div class="courses" id="courses"></div>
       </section>
-    </div>
-    <section class="gallery"><div class="sectiontitle"><h2>Kursauswahl</h2><span id="courseCount">5 Kurse</span></div><div class="courses" id="courses"></div></section>
-  </main>
-  <main class="wrap roomwrap" id="lobby" hidden>
-    <div class="pagetitle"><h1>Deine Lobby</h1><button class="linkbtn" data-leave>Lobby verlassen</button></div>
-    <div class="roomgrid"><article class="feature roomhero"><img id="lobbyImg" alt=""><div class="featurefooter"><div><div id="lobbyMeta" class="heroMeta"></div><h2 id="lobbyCourse"></h2></div></div></article>
-      <section class="card roomcard"><div class="sectiontitle"><h2>Spieler</h2><span id="lobbyCount"></span></div><ul id="lobbyPlayers" class="players"></ul>
-        <div class="invite"><div><small>Lobby-Code</small><strong id="lobbyCode"></strong></div><button id="copy" class="secondary">Link kopieren</button></div>
-        <button id="start" type="button" class="primary">Runde starten <span>↗</span></button><p class="hint" id="lobbyHint"></p>
+    </main>
+    <main class="wrap roomwrap" id="lobby" hidden>
+      <div class="pagetitle">
+        <h1>Deine Lobby</h1>
+        <button class="linkbtn" data-leave>Lobby verlassen</button>
+      </div>
+      <div class="roomgrid">
+        <article class="feature roomhero">
+          <img id="lobbyImg" alt="" />
+          <div class="featurefooter">
+            <div>
+              <div id="lobbyMeta" class="heroMeta"></div>
+              <h2 id="lobbyCourse"></h2>
+            </div>
+          </div>
+        </article>
+        <section class="card roomcard">
+          <div class="sectiontitle">
+            <h2>Spieler</h2>
+            <span id="lobbyCount"></span>
+          </div>
+          <ul id="lobbyPlayers" class="players"></ul>
+          <div class="invite">
+            <div><small>Lobby-Code</small><strong id="lobbyCode"></strong></div>
+            <button id="copy" class="secondary">Link kopieren</button>
+          </div>
+          <button id="start" type="button" class="primary">Runde starten <span>↗</span></button>
+          <p class="hint" id="lobbyHint"></p>
+        </section>
+      </div>
+    </main>
+    <section id="game" hidden aria-label="Golfbahn" tabindex="-1">
+      <canvas
+        id="gameCanvas"
+        aria-label="3D-Minigolfbahn. Mit Pfeiltasten zielen, Leertaste zum Aufladen halten und loslassen."
+      ></canvas>
+      <div class="gamebar">
+        <div class="gamebadge"><small id="holeNo"></small><strong id="holeName"></strong></div>
+        <div class="gameactions">
+          <button id="cam" aria-label="Kameraansicht wechseln">Übersicht</button
+          ><button id="scores">Spielstand</button
+          ><button id="gameMenu" aria-label="Spielmenü öffnen">•••</button>
+        </div>
+      </div>
+      <div class="gamebottom">
+        <div class="ballstatus"><small id="turnState"></small><strong id="strokes"></strong></div>
+        <div class="shotcontrols">
+          <button id="left" class="aimBtn" aria-label="Nach links zielen">‹</button
+          ><button id="shoot" type="button" class="charge">
+            <i id="powerBar"></i><b id="shootText">Schlag aufladen</b></button
+          ><button id="right" class="aimBtn" aria-label="Nach rechts zielen">›</button>
+        </div>
+        <span class="keyhint">← → Zielen · Leertaste halten</span>
+      </div>
+    </section>
+    <main class="wrap" id="result" hidden>
+      <div class="pagetitle"><h1>Ergebnis</h1></div>
+      <section class="resultcard card">
+        <div class="resultflag" aria-hidden="true">⚑</div>
+        <h2 id="winner"></h2>
+        <p id="resultCourse"></p>
+        <div id="finalScores"></div>
+        <button class="primary" data-leave>Zurück ins Clubhaus <span>↗</span></button>
       </section>
-    </div>
-  </main>
-  <section id="game" hidden aria-label="Golfbahn" tabindex="-1">
-    <canvas id="gameCanvas" aria-label="3D-Minigolfbahn. Mit Pfeiltasten zielen, Leertaste zum Aufladen halten und loslassen."></canvas>
-    <div class="gamebar"><div class="gamebadge"><small id="holeNo"></small><strong id="holeName"></strong></div>
-      <div class="gameactions"><button id="cam" aria-label="Kameraansicht wechseln">Übersicht</button><button id="scores">Spielstand</button><button id="gameMenu" aria-label="Spielmenü öffnen">•••</button></div></div>
-    <div class="gamebottom"><div class="ballstatus"><small id="turnState"></small><strong id="strokes"></strong></div>
-      <div class="shotcontrols"><button id="left" class="aimBtn" aria-label="Nach links zielen">‹</button><button id="shoot" type="button" class="charge"><i id="powerBar"></i><b id="shootText">Schlag aufladen</b></button><button id="right" class="aimBtn" aria-label="Nach rechts zielen">›</button></div>
-      <span class="keyhint">← → Zielen · Leertaste halten</span></div>
-  </section>
-  <main class="wrap" id="result" hidden><div class="pagetitle"><h1>Ergebnis</h1></div><section class="resultcard card"><div class="resultflag" aria-hidden="true">⚑</div><h2 id="winner"></h2><p id="resultCourse"></p><div id="finalScores"></div><button class="primary" data-leave>Zurück ins Clubhaus <span>↗</span></button></section></main>
-  <dialog id="dialog"><div class="dialogtop"><h2 id="dialogTitle"></h2><button class="close" id="closeDialog" aria-label="Schließen">×</button></div><div id="dialogBody"></div></dialog>
-  <p id="notice" role="status" hidden></p>
-  <noscript>Aktiviere JavaScript, um PocketGolf zu spielen.</noscript>
-</body>
+    </main>
+    <dialog id="dialog">
+      <div class="dialogtop">
+        <h2 id="dialogTitle"></h2>
+        <button class="close" id="closeDialog" aria-label="Schließen">×</button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+    <p id="notice" role="status" hidden></p>
+    <noscript>Aktiviere JavaScript, um PocketGolf zu spielen.</noscript>
+  </body>
 </html>

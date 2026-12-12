@@ -4,6 +4,7 @@
     <StaticWebAssetBasePath>pocketgolf</StaticWebAssetBasePath>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="PocketGolf.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <ProjectReference Include="../../../MatGame/src/MatGame.Sdk/MatGame.Sdk.csproj" />

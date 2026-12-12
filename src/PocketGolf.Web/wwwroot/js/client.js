@@ -2,298 +2,747 @@ import { looks } from './world.js';
 import { CourseView, skins } from './course.js';
 import { PlanView } from './plan.js';
 
-const $=id=>document.getElementById(id);
-function elem(tag,text,cls){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(cls)node.className=cls;return node;}
-const modeNames={simultaneous:'Alle gleichzeitig',turns:'Nacheinander',duel:'Duell'};
-const courseOrder=['alpine','comic','castle','spooky','kitchen'];
-const pending=new Set(),cacheKey='pocketgolf.room',skinKey='pocketgolf.skin';
-let catalog,session,courseIndex=0,botCount=0,skin='classic',state=null,hub=null,connecting=null;
-let view,sceneKey='',angle=-Math.PI/2,charging=null,chargePointer=null,turnDir=0,drag=null,shotPending=false;
-let connectionLost=false,noticeTimer,lastTick=performance.now(),animation=0,previousMode='home';
-try{skin=localStorage.getItem(skinKey)||skin;}catch{}
-function remember(storage,key,value){try{if(value)storage.setItem(key,value);else storage.removeItem(key);}catch{}}
-function roomCode(){try{return sessionStorage.getItem(cacheKey);}catch{return null;}}
-const mine=()=>String(session?.account?.id);
-const golfer=()=>state?.players.find(p=>p.id===mine());
-const currentCourse=()=>catalog?.courses[courseIndex];
-const courseFor=id=>catalog?.courses.find(c=>c.id===id);
-function toast(message){clearTimeout(noticeTimer);$('notice').textContent=message;$('notice').hidden=false;noticeTimer=setTimeout(()=>$('notice').hidden=true,3800);}
-function report(err){if(!err?.shown)toast(String(err?.message||err).split('HubException: ').at(-1));}
-async function once(key,action){
-  if(pending.has(key)) return;
-  pending.add(key);try{await action();}catch(e){report(e);}finally{pending.delete(key);}
+const $ = (id) => document.getElementById(id);
+function elem(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
 }
-function showDialog(title,children){
-  cancelCharge(); turnDir=0;drag=null;
-  $('dialogTitle').textContent=title;$('dialogBody').replaceChildren(...children);
-  if(!$('dialog').open)$('dialog').showModal();
+const modeNames = { simultaneous: 'Alle gleichzeitig', turns: 'Nacheinander', duel: 'Duell' };
+const courseOrder = ['alpine', 'comic', 'castle', 'spooky', 'kitchen'];
+const pending = new Set(),
+  cacheKey = 'pocketgolf.room',
+  skinKey = 'pocketgolf.skin';
+let catalog,
+  session,
+  courseIndex = 0,
+  botCount = 0,
+  skin = 'classic',
+  state = null,
+  hub = null,
+  connecting = null;
+let view,
+  sceneKey = '',
+  angle = -Math.PI / 2,
+  charging = null,
+  chargePointer = null,
+  turnDir = 0,
+  drag = null,
+  shotPending = false;
+let connectionLost = false,
+  noticeTimer,
+  lastTick = performance.now(),
+  animation = 0,
+  previousMode = 'home';
+try {
+  skin = localStorage.getItem(skinKey) || skin;
+} catch {}
+function remember(storage, key, value) {
+  try {
+    if (value) storage.setItem(key, value);
+    else storage.removeItem(key);
+  } catch {}
 }
-$('closeDialog').onclick=()=>$('dialog').close();
-$('dialog').addEventListener('click',ev=>{if(ev.target===$('dialog')){const r=$('dialog').getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)$('dialog').close();}});
-function help(){
-  const list=elem('ol',null,'instruction');
-  for(const sentence of ['Ziehe auf der Bahn nach links oder rechts, um zu zielen. Alternativ nutzt du die Pfeiltasten oder die beiden Pfeile am Schlagknopf.','Halte die Leertaste oder „Schlag aufladen“ gedrückt. Lass los, um mit der angezeigten Stärke zu schlagen.','Im Duell gewinnt, wer die meisten Bahnen für sich entscheidet. In den anderen Modi zählen die wenigsten Schläge über den gesamten Kurs.','Kugeln können einander wegstoßen. Nach zwölf Schlägen ist die Bahn für diese Kugel beendet.'])list.append(elem('li',sentence));
+function roomCode() {
+  try {
+    return sessionStorage.getItem(cacheKey);
+  } catch {
+    return null;
+  }
+}
+const mine = () => String(session?.account?.id);
+const golfer = () => state?.players.find((p) => p.id === mine());
+const currentCourse = () => catalog?.courses[courseIndex];
+const courseFor = (id) => catalog?.courses.find((c) => c.id === id);
+function toast(message) {
+  clearTimeout(noticeTimer);
+  $('notice').textContent = message;
+  $('notice').hidden = false;
+  noticeTimer = setTimeout(() => ($('notice').hidden = true), 3800);
+}
+function report(err) {
+  if (!err?.shown)
+    toast(
+      String(err?.message || err)
+        .split('HubException: ')
+        .at(-1),
+    );
+}
+async function once(key, action) {
+  if (pending.has(key)) return;
+  pending.add(key);
+  try {
+    await action();
+  } catch (e) {
+    report(e);
+  } finally {
+    pending.delete(key);
+  }
+}
+function showDialog(title, children) {
+  cancelCharge();
+  turnDir = 0;
+  drag = null;
+  $('dialogTitle').textContent = title;
+  $('dialogBody').replaceChildren(...children);
+  if (!$('dialog').open) $('dialog').showModal();
+}
+$('closeDialog').onclick = () => $('dialog').close();
+$('dialog').addEventListener('click', (ev) => {
+  if (ev.target === $('dialog')) {
+    const r = $('dialog').getBoundingClientRect();
+    if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)
+      $('dialog').close();
+  }
+});
+function help() {
+  const list = elem('ol', null, 'instruction');
+  for (const sentence of [
+    'Ziehe auf der Bahn nach links oder rechts, um zu zielen. Alternativ nutzt du die Pfeiltasten oder die beiden Pfeile am Schlagknopf.',
+    'Halte die Leertaste oder „Schlag aufladen“ gedrückt. Lass los, um mit der angezeigten Stärke zu schlagen.',
+    'Im Duell gewinnt, wer die meisten Bahnen für sich entscheidet. In den anderen Modi zählen die wenigsten Schläge über den gesamten Kurs.',
+    'Kugeln können einander wegstoßen. Nach zwölf Schlägen ist die Bahn für diese Kugel beendet.',
+  ])
+    list.append(elem('li', sentence));
   showDialog('So spielst du', [list]);
 }
-$('help').onclick=help;
-function playerBall(id){
-  const s=skins[id]||skins.classic,node=elem('span',s.mark,'playerball');node.style.setProperty('--ball',s.color);node.setAttribute('aria-hidden','true');
-  if(s.effect)node.style.boxShadow='0 0 9px '+s.color+', inset -3px -4px 5px #58452255';return node;
+$('help').onclick = help;
+function playerBall(id) {
+  const s = skins[id] || skins.classic,
+    node = elem('span', s.mark, 'playerball');
+  node.style.setProperty('--ball', s.color);
+  node.setAttribute('aria-hidden', 'true');
+  if (s.effect) node.style.boxShadow = '0 0 9px ' + s.color + ', inset -3px -4px 5px #58452255';
+  return node;
 }
-function wardrobe(){
-  const list=elem('div',null,'skinlist');
-  for(const id of catalog?.skins||Object.keys(skins)){
-    const b=elem('button',null,'skinbtn');b.type='button';b.setAttribute('aria-pressed',String((golfer()?.skin||skin)===id));
-    b.append(playerBall(id),document.createTextNode((skins[id]||skins.classic).label));
-    b.onclick=()=>once('skin',async()=>{
-      if(state)accept(await hub.invoke('SetSkin',id));
-      skin=id;remember(localStorage,skinKey,id);wardrobe();
-    });list.append(b);
+function wardrobe() {
+  const list = elem('div', null, 'skinlist');
+  for (const id of catalog?.skins || Object.keys(skins)) {
+    const b = elem('button', null, 'skinbtn');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String((golfer()?.skin || skin) === id));
+    b.append(playerBall(id), document.createTextNode((skins[id] || skins.classic).label));
+    b.onclick = () =>
+      once('skin', async () => {
+        if (state) accept(await hub.invoke('SetSkin', id));
+        skin = id;
+        remember(localStorage, skinKey, id);
+        wardrobe();
+      });
+    list.append(b);
   }
-  showDialog('Meine Kugel',[list]);
+  showDialog('Meine Kugel', [list]);
 }
-$('skinNav').onclick=wardrobe;
-$('clubNav').onclick=()=>{if(!$('dialog').open&&!state){$('home').scrollIntoView();}else if($('dialog').open){$('dialog').close();}};
-function paintSelection(){
-  const course=currentCourse(),count=catalog?.courses.length||0;
-  $('courseCount').textContent=count+' '+(count===1?'Kurs':'Kurse');
-  $('createBtn').disabled=!course;$('prev').disabled=$('next').disabled=count<2;
-  if(!course){$('heroTitle').textContent='Kein Kurs freigegeben';$('heroMeta').textContent='';$('courseIndex').textContent='KURSAUSWAHL';return;}
-  $('heroImg').src='img/'+course.theme+'.webp';$('heroTitle').textContent=course.name;
-  $('heroMeta').textContent=looks[course.theme].label+' · '+course.holes.length+' Bahnen';
-  $('courseIndex').textContent='KURS '+String(courseIndex+1).padStart(2,'0')+' / '+String(count).padStart(2,'0');
-  [...$('courses').children].forEach((el,i)=>el.setAttribute('aria-pressed',String(i===courseIndex)));
+$('skinNav').onclick = wardrobe;
+$('clubNav').onclick = () => {
+  if (!$('dialog').open && !state) {
+    $('home').scrollIntoView();
+  } else if ($('dialog').open) {
+    $('dialog').close();
+  }
+};
+function paintSelection() {
+  const course = currentCourse(),
+    count = catalog?.courses.length || 0;
+  $('courseCount').textContent = count + ' ' + (count === 1 ? 'Kurs' : 'Kurse');
+  $('createBtn').disabled = !course;
+  $('prev').disabled = $('next').disabled = count < 2;
+  if (!course) {
+    $('heroTitle').textContent = 'Kein Kurs freigegeben';
+    $('heroMeta').textContent = '';
+    $('courseIndex').textContent = 'KURSAUSWAHL';
+    return;
+  }
+  $('heroImg').src = 'img/' + course.theme + '.webp';
+  $('heroTitle').textContent = course.name;
+  $('heroMeta').textContent = looks[course.theme].label + ' · ' + course.holes.length + ' Bahnen';
+  $('courseIndex').textContent =
+    'KURS ' + String(courseIndex + 1).padStart(2, '0') + ' / ' + String(count).padStart(2, '0');
+  [...$('courses').children].forEach((el, i) => el.setAttribute('aria-pressed', String(i === courseIndex)));
 }
-function paintCatalog(){
+function paintCatalog() {
   $('courses').replaceChildren();
-  for(const [i,c] of catalog.courses.entries()){
-    const item=elem('button',null,'course'),pic=elem('img'),foot=elem('span',null,'coursefoot');
-    pic.src='img/'+c.theme+'.webp';pic.alt='';pic.loading='eager';
-    foot.append(elem('strong',c.name),elem('small',looks[c.theme].label));
-    item.append(pic,foot);item.onclick=()=>{courseIndex=i;paintSelection();};$('courses').append(item);
+  for (const [i, c] of catalog.courses.entries()) {
+    const item = elem('button', null, 'course'),
+      pic = elem('img'),
+      foot = elem('span', null, 'coursefoot');
+    pic.src = 'img/' + c.theme + '.webp';
+    pic.alt = '';
+    pic.loading = 'eager';
+    foot.append(elem('strong', c.name), elem('small', looks[c.theme].label));
+    item.append(pic, foot);
+    item.onclick = () => {
+      courseIndex = i;
+      paintSelection();
+    };
+    $('courses').append(item);
   }
-  $('mode').querySelector('[value=duel]').disabled=catalog.maxPlayers<2;
-  paintSelection();updateBots();
+  $('mode').querySelector('[value=duel]').disabled = catalog.maxPlayers < 2;
+  paintSelection();
+  updateBots();
 }
-function moveCourse(delta){courseIndex=(courseIndex+delta+catalog.courses.length)%catalog.courses.length;paintSelection();}
-$('prev').onclick=()=>moveCourse(-1);$('next').onclick=()=>moveCourse(1);
-function updateBots(){
-  const max=Math.min(catalog?.maxBots??0,(catalog?.maxPlayers??1)-1,$('mode').value==='duel'?1:7);
-  botCount=Math.min(max,Math.max(0,botCount));$('botCount').value=botCount;
-  $('minus').disabled=!botCount;$('plus').disabled=botCount>=max;
+function moveCourse(delta) {
+  courseIndex = (courseIndex + delta + catalog.courses.length) % catalog.courses.length;
+  paintSelection();
 }
-$('minus').onclick=()=>{botCount--;updateBots();};$('plus').onclick=()=>{botCount++;updateBots();};$('mode').onchange=updateBots;
-function chooseTab(join){$('joinForm').hidden=!join;$('createForm').hidden=join;$('newTab').setAttribute('aria-pressed',String(!join));$('joinTab').setAttribute('aria-pressed',String(join));if(join)$('joinCode').focus();}
-$('newTab').onclick=()=>chooseTab(false);$('joinTab').onclick=()=>chooseTab(true);
-function accountInfo(){
-  const a=session?.account;$('adminLink').hidden=!a?.isAdmin;
-  $('avatar').textContent=a?.name?.slice(0,1).toUpperCase()||'P';$('avatar').title=a?.name||'Spielerprofil';
+$('prev').onclick = () => moveCourse(-1);
+$('next').onclick = () => moveCourse(1);
+function updateBots() {
+  const max = Math.min(
+    catalog?.maxBots ?? 0,
+    (catalog?.maxPlayers ?? 1) - 1,
+    $('mode').value === 'duel' ? 1 : 7,
+  );
+  botCount = Math.min(max, Math.max(0, botCount));
+  $('botCount').value = botCount;
+  $('minus').disabled = !botCount;
+  $('plus').disabled = botCount >= max;
 }
-async function json(url,opts){
-  const r=await fetch(url,opts);if(!r.ok){const msg=await r.json().catch(()=>({}));throw Error(msg.error||'Anfrage fehlgeschlagen ('+r.status+').');}return r.json();
+$('minus').onclick = () => {
+  botCount--;
+  updateBots();
+};
+$('plus').onclick = () => {
+  botCount++;
+  updateBots();
+};
+$('mode').onchange = updateBots;
+function chooseTab(join) {
+  $('joinForm').hidden = !join;
+  $('createForm').hidden = join;
+  $('newTab').setAttribute('aria-pressed', String(!join));
+  $('joinTab').setAttribute('aria-pressed', String(join));
+  if (join) $('joinCode').focus();
 }
-function guestName(){
-  return new Promise((resolve,reject)=>{
-    const form=elem('form',null,'guestform'),label=elem('label','Dein Spielername'),input=elem('input'),submit=elem('button','Als Gast spielen','primary');
-    input.id='guestName';input.name='name';input.autocomplete='nickname';input.minLength=2;input.maxLength=24;input.required=true;
-    input.value='Caddie '+String(1000+Math.floor(Math.random()*9000));label.htmlFor=input.id;submit.type='submit';
-    const login=elem('a','Mit Matgame-Konto anmelden','linkbtn');login.href='/Account/Login?returnUrl='+encodeURIComponent(location.pathname+location.search);
-    form.append(label,input,submit,login);showDialog('Mitspielen',[form]);input.select();
-    const close=()=>reject(Object.assign(Error(),{shown:true}));$('dialog').addEventListener('close',close,{once:true});
-    form.onsubmit=e=>{e.preventDefault();const name=input.value.trim();if(name.length<2){input.setCustomValidity('Bitte mindestens zwei Zeichen eingeben.');input.reportValidity();return;}
-      $('dialog').removeEventListener('close',close);$('dialog').close();resolve(name);};
-    input.oninput=()=>input.setCustomValidity('');
+$('newTab').onclick = () => chooseTab(false);
+$('joinTab').onclick = () => chooseTab(true);
+function accountInfo() {
+  const a = session?.account;
+  $('adminLink').hidden = !a?.isAdmin;
+  $('avatar').textContent = a?.name?.slice(0, 1).toUpperCase() || 'P';
+  $('avatar').title = a?.name || 'Spielerprofil';
+}
+async function json(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) {
+    const msg = await r.json().catch(() => ({}));
+    throw Error(msg.error || 'Anfrage fehlgeschlagen (' + r.status + ').');
+  }
+  return r.json();
+}
+function guestName() {
+  return new Promise((resolve, reject) => {
+    const form = elem('form', null, 'guestform'),
+      label = elem('label', 'Dein Spielername'),
+      input = elem('input'),
+      submit = elem('button', 'Als Gast spielen', 'primary');
+    input.id = 'guestName';
+    input.name = 'name';
+    input.autocomplete = 'nickname';
+    input.minLength = 2;
+    input.maxLength = 24;
+    input.required = true;
+    input.value = 'Caddie ' + String(1000 + Math.floor(Math.random() * 9000));
+    label.htmlFor = input.id;
+    submit.type = 'submit';
+    const login = elem('a', 'Mit Matgame-Konto anmelden', 'linkbtn');
+    login.href = '/Account/Login?returnUrl=' + encodeURIComponent(location.pathname + location.search);
+    form.append(label, input, submit, login);
+    showDialog('Mitspielen', [form]);
+    input.select();
+    const close = () => reject(Object.assign(Error(), { shown: true }));
+    $('dialog').addEventListener('close', close, { once: true });
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (name.length < 2) {
+        input.setCustomValidity('Bitte mindestens zwei Zeichen eingeben.');
+        input.reportValidity();
+        return;
+      }
+      $('dialog').removeEventListener('close', close);
+      $('dialog').close();
+      resolve(name);
+    };
+    input.oninput = () => input.setCustomValidity('');
   });
 }
-async function authenticate(){
-  if(!session?.account)session=await json('/api/matgame/session');
-  if(!session.account){
-    if(!session.guests){
-      const login=elem('a','In Matgame anmelden','primary');login.href='/Account/Login?returnUrl='+encodeURIComponent(location.pathname+location.search);
-      showDialog('Anmeldung erforderlich',[elem('p','Melde dich in Matgame an, um dieser Runde beizutreten.'),login]);throw Object.assign(Error(),{shown:true});
+async function authenticate() {
+  if (!session?.account) session = await json('/api/matgame/session');
+  if (!session.account) {
+    if (!session.guests) {
+      const login = elem('a', 'In Matgame anmelden', 'primary');
+      login.href = '/Account/Login?returnUrl=' + encodeURIComponent(location.pathname + location.search);
+      showDialog('Anmeldung erforderlich', [
+        elem('p', 'Melde dich in Matgame an, um dieser Runde beizutreten.'),
+        login,
+      ]);
+      throw Object.assign(Error(), { shown: true });
     }
-    const name=await guestName();
-    session=await json('/api/matgame/session/guest',{method:'POST',headers:{'Content-Type':'application/json','RequestVerificationToken':session.antiforgery},body:JSON.stringify({name})});
+    const name = await guestName();
+    session = await json('/api/matgame/session/guest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', RequestVerificationToken: session.antiforgery },
+      body: JSON.stringify({ name }),
+    });
   }
   accountInfo();
 }
-function clearRoom(){
-  state=null;remember(sessionStorage,cacheKey,null);sceneKey='';shotPending=false;turnDir=0;drag=null;cancelCharge();
-  if(animation){cancelAnimationFrame(animation);animation=0;}
-  document.querySelectorAll('#lobby,#game,#result').forEach(n=>n.hidden=true);$('home').hidden=false;
-  $('dialog').close();previousMode='home';
-  const u=new URL(location.href);u.searchParams.delete('room');history.replaceState(null,'',u);
-}
-async function resume(code){
-  try{accept(await hub.invoke('Resume',code),true);}
-  catch(e){if(String(e.message).includes('HubException:'))clearRoom();throw e;}
-}
-async function connect(){
-  if(hub?.state==='Connected')return;
-  if(connecting)return connecting;
-  connecting=(async()=>{
-    await authenticate();
-    if(!hub){
-      hub=new signalR.HubConnectionBuilder().withUrl('hub').withAutomaticReconnect([0,1200,3000,6000,10000,16000,20000]).build();
-      hub.on('Frame',s=>{if(state?.code===s.code)accept(s);});
-      hub.onreconnecting(()=>{connectionLost=true;cancelCharge();updateHud();toast('Verbindung unterbrochen. Der Platz bleibt kurz reserviert.');});
-      hub.onreconnected(async()=>{connectionLost=false;try{if(state)await resume(state.code);toast('Wieder verbunden.');}catch(e){report(e);}});
-      hub.onclose(()=>{connectionLost=true;cancelCharge();updateHud();if(state){
-        const retry=elem('button','Verbindung wiederherstellen','primary');
-        retry.onclick=()=>once('retry',async()=>{await connect();await resume(state.code);$('dialog').close();});
-        const exit=elem('button','Zum Clubhaus','linkbtn');exit.onclick=clearRoom;
-        showDialog('Verbindung getrennt',[retry,exit]);
-      }});
-    }
-    await hub.start();connectionLost=false;
-  })();
-  try{await connecting;}finally{connecting=null;}
-}
-$('createForm').onsubmit=e=>{e.preventDefault();once('enter',async()=>{
-  if(!currentCourse())return;
-  await connect();accept(await hub.invoke('Create',currentCourse().id,$('mode').value,botCount,skin),true);
-});};
-async function join(code){await connect();const frame=await hub.invoke('Join',code.trim().toUpperCase(),skin);$('dialog').close();accept(frame,true);}
-$('joinForm').onsubmit=e=>{e.preventDefault();once('enter',()=>join($('joinCode').value));};
-$('browse').onclick=()=>once('browse',async()=>{
-  await connect();const rooms=await hub.invoke('List'),rows=[];
-  if(!rooms.length)rows.push(elem('p','Gerade sind keine offenen Lobbys verfügbar.'));
-  for(const r of rooms){
-    const b=elem('button',null,'roomoption');b.append(elem('strong',courseFor(r.courseId)?.name||r.courseId),elem('span',r.code+' · '+r.players+'/'+r.maxPlayers));
-    b.onclick=()=>once('enter',()=>join(r.code));rows.push(b);
+function clearRoom() {
+  state = null;
+  remember(sessionStorage, cacheKey, null);
+  sceneKey = '';
+  shotPending = false;
+  turnDir = 0;
+  drag = null;
+  cancelCharge();
+  if (animation) {
+    cancelAnimationFrame(animation);
+    animation = 0;
   }
-  showDialog('Offene Lobbys',rows);
-});
-function enterMode(target){
-  for(const id of ['home','lobby','game','result'])$(id).hidden=id!==target;
-  if(target!==previousMode){$('dialog').close();cancelCharge();if(target==='game')$('game').focus({preventScroll:true});else window.scrollTo(0,0);}
-  previousMode=target;
+  document.querySelectorAll('#lobby,#game,#result').forEach((n) => (n.hidden = true));
+  $('home').hidden = false;
+  $('dialog').close();
+  previousMode = 'home';
+  $('joinCode').value = '';
+  chooseTab(false);
+  const u = new URL(location.href);
+  u.searchParams.delete('room');
+  history.replaceState(null, '', u);
 }
-function accept(s,initial=false){
-  if(!s||(!initial&&(!state||s.code!==state.code||s.revision<state.revision)))return;
-  state=s;remember(sessionStorage,cacheKey,s.code);const c=courseFor(s.courseId),theme=c?.theme||s.courseId;
-  if(s.phase==='lobby'){
-    enterMode('lobby');$('lobbyMeta').textContent=modeNames[s.mode]+' · '+s.holeCount+' Bahnen';$('lobbyCourse').textContent=c?.name||s.courseId;
-    $('lobbyImg').src='img/'+theme+'.webp';$('lobbyCount').textContent=s.players.length+' / '+s.maxPlayers;$('lobbyCode').textContent=s.code;
-    $('lobbyPlayers').replaceChildren(...s.players.map(p=>{
-      const li=elem('li');li.append(playerBall(p.skin),elem('span',p.name+(p.id===mine()?' (du)':'')),elem('small',p.isBot?'Bot':p.id===s.hostId?'Gastgeber':''));return li;
-    }));
-    $('start').hidden=s.hostId!==mine();$('start').disabled=s.mode==='duel'&&s.players.length<2;
-    $('lobbyHint').textContent=s.hostId!==mine()?'Der Gastgeber startet die Runde.':$('start').disabled?'Für das Duell fehlt noch ein Spieler.':'';
-  } else if(s.phase==='playing'){
+async function resume(code) {
+  try {
+    accept(await hub.invoke('Resume', code), true);
+  } catch (e) {
+    if (String(e.message).includes('HubException:')) clearRoom();
+    throw e;
+  }
+}
+async function connect() {
+  if (hub?.state === 'Connected') return;
+  if (connecting) return connecting;
+  connecting = (async () => {
+    await authenticate();
+    if (!hub) {
+      hub = new signalR.HubConnectionBuilder()
+        .withUrl('hub')
+        .withAutomaticReconnect([0, 1200, 3000, 6000, 10000, 16000, 20000])
+        .build();
+      hub.on('Frame', (s) => {
+        if (state?.code === s.code) accept(s);
+      });
+      hub.onreconnecting(() => {
+        connectionLost = true;
+        cancelCharge();
+        updateHud();
+        toast('Verbindung unterbrochen. Der Platz bleibt kurz reserviert.');
+      });
+      hub.onreconnected(async () => {
+        connectionLost = false;
+        try {
+          if (state) await resume(state.code);
+          toast('Wieder verbunden.');
+        } catch (e) {
+          report(e);
+        }
+      });
+      hub.onclose(() => {
+        connectionLost = true;
+        cancelCharge();
+        updateHud();
+        if (state) {
+          const retry = elem('button', 'Verbindung wiederherstellen', 'primary');
+          retry.onclick = () =>
+            once('retry', async () => {
+              await connect();
+              await resume(state.code);
+              $('dialog').close();
+            });
+          const exit = elem('button', 'Zum Clubhaus', 'linkbtn');
+          exit.onclick = clearRoom;
+          showDialog('Verbindung getrennt', [retry, exit]);
+        }
+      });
+    }
+    await hub.start();
+    connectionLost = false;
+  })();
+  try {
+    await connecting;
+  } finally {
+    connecting = null;
+  }
+}
+$('createForm').onsubmit = (e) => {
+  e.preventDefault();
+  once('enter', async () => {
+    if (!currentCourse()) return;
+    await connect();
+    accept(await hub.invoke('Create', currentCourse().id, $('mode').value, botCount, skin), true);
+  });
+};
+async function join(code) {
+  await connect();
+  const frame = await hub.invoke('Join', code.trim().toUpperCase(), skin);
+  $('dialog').close();
+  accept(frame, true);
+}
+$('joinForm').onsubmit = (e) => {
+  e.preventDefault();
+  once('enter', () => join($('joinCode').value));
+};
+$('browse').onclick = () =>
+  once('browse', async () => {
+    await connect();
+    const rooms = await hub.invoke('List'),
+      rows = [];
+    if (!rooms.length) rows.push(elem('p', 'Gerade sind keine offenen Lobbys verfügbar.'));
+    for (const r of rooms) {
+      const b = elem('button', null, 'roomoption');
+      b.append(
+        elem('strong', courseFor(r.courseId)?.name || r.courseId),
+        elem('span', r.code + ' · ' + r.players + '/' + r.maxPlayers),
+      );
+      b.onclick = () => once('enter', () => join(r.code));
+      rows.push(b);
+    }
+    showDialog('Offene Lobbys', rows);
+  });
+function enterMode(target) {
+  for (const id of ['home', 'lobby', 'game', 'result']) $(id).hidden = id !== target;
+  if (target !== previousMode) {
+    $('dialog').close();
+    cancelCharge();
+    if (target === 'game') $('game').focus({ preventScroll: true });
+    else window.scrollTo(0, 0);
+  }
+  previousMode = target;
+}
+function accept(s, initial = false) {
+  if (!s || (!initial && (!state || s.code !== state.code || s.revision < state.revision))) return;
+  state = s;
+  remember(sessionStorage, cacheKey, s.code);
+  const c = courseFor(s.courseId),
+    theme = c?.theme || s.courseId;
+  if (s.phase === 'lobby') {
+    enterMode('lobby');
+    $('lobbyMeta').textContent = modeNames[s.mode] + ' · ' + s.holeCount + ' Bahnen';
+    $('lobbyCourse').textContent = c?.name || s.courseId;
+    $('lobbyImg').src = 'img/' + theme + '.webp';
+    $('lobbyCount').textContent = s.players.length + ' / ' + s.maxPlayers;
+    $('lobbyCode').textContent = s.code;
+    $('lobbyPlayers').replaceChildren(
+      ...s.players.map((p) => {
+        const li = elem('li');
+        li.append(
+          playerBall(p.skin),
+          elem('span', p.name + (p.id === mine() ? ' (du)' : '')),
+          elem('small', p.isBot ? 'Bot' : p.id === s.hostId ? 'Gastgeber' : ''),
+        );
+        return li;
+      }),
+    );
+    $('start').hidden = s.hostId !== mine();
+    $('start').disabled = s.mode === 'duel' && s.players.length < 2;
+    $('lobbyHint').textContent =
+      s.hostId !== mine()
+        ? 'Der Gastgeber startet die Runde.'
+        : $('start').disabled
+          ? 'Für das Duell fehlt noch ein Spieler.'
+          : '';
+  } else if (s.phase === 'playing') {
     enterMode('game');
-    if(!view){
-      try{view=new CourseView($('gameCanvas'));}
-      catch{
-        const old=$('gameCanvas'),fresh=old.cloneNode(false);old.replaceWith(fresh);bindCanvas(fresh);
-        view=new PlanView(fresh);$('cam').hidden=true;toast('Dein Browser verwendet die Bahnübersicht.');
+    if (!view) {
+      try {
+        view = new CourseView($('gameCanvas'));
+      } catch {
+        const old = $('gameCanvas'),
+          fresh = old.cloneNode(false);
+        old.replaceWith(fresh);
+        bindCanvas(fresh);
+        view = new PlanView(fresh);
+        $('cam').hidden = true;
+        toast('Dein Browser verwendet die Bahnübersicht.');
       }
     }
-    const key=s.code+'/'+s.holeIndex;
-    if(sceneKey!==key){
-      sceneKey=key;view.setCourse(theme,s.hole);const p=golfer()||s.hole.tee;
-      angle=Math.atan2(s.hole.cup.z-p.z,s.hole.cup.x-p.x);cancelCharge();
-      $('holeNo').textContent='Bahn '+(s.holeIndex+1)+' / '+s.holeCount+' · Par '+s.hole.par;
-      $('holeName').textContent=s.hole.name;
+    const key = s.code + '/' + s.holeIndex;
+    if (sceneKey !== key) {
+      sceneKey = key;
+      view.setCourse(theme, s.hole);
+      const p = golfer() || s.hole.tee;
+      angle = Math.atan2(s.hole.cup.z - p.z, s.hole.cup.x - p.x);
+      cancelCharge();
+      $('holeNo').textContent = 'Bahn ' + (s.holeIndex + 1) + ' / ' + s.holeCount + ' · Par ' + s.hole.par;
+      $('holeName').textContent = s.hole.name;
     }
-    view.frame(s,mine(),angle,canShoot());updateHud();
-    if(!animation){lastTick=performance.now();animation=requestAnimationFrame(tick);}
-  } else if(s.phase==='finished'){
-    enterMode('result');if(animation){cancelAnimationFrame(animation);animation=0;}
-    const names=s.players.filter(p=>s.winnerIds.includes(p.id)).map(p=>p.name);
-    $('winner').textContent=names.length===1?(s.winnerIds[0]===mine()?'Du gewinnst!':names[0]+' gewinnt!'):names.length?'Gleichstand!':'Runde beendet';
-    $('resultCourse').textContent=(c?.name||s.courseId)+' · '+modeNames[s.mode];
+    view.frame(s, mine(), angle, canShoot());
+    updateHud();
+    if (!animation) {
+      lastTick = performance.now();
+      animation = requestAnimationFrame(tick);
+    }
+  } else if (s.phase === 'finished') {
+    enterMode('result');
+    if (animation) {
+      cancelAnimationFrame(animation);
+      animation = 0;
+    }
+    const names = s.players.filter((p) => s.winnerIds.includes(p.id)).map((p) => p.name);
+    $('winner').textContent =
+      names.length === 1
+        ? s.winnerIds[0] === mine()
+          ? 'Du gewinnst!'
+          : names[0] + ' gewinnt!'
+        : names.length
+          ? 'Gleichstand!'
+          : 'Runde beendet';
+    $('resultCourse').textContent = (c?.name || s.courseId) + ' · ' + modeNames[s.mode];
     $('finalScores').replaceChildren(scoreTable());
   }
-  if($('dialog').open&&$('dialogTitle').textContent==='Spielstand')$('dialogBody').replaceChildren(scoreTable());
+  if ($('dialog').open && $('dialogTitle').textContent === 'Spielstand')
+    $('dialogBody').replaceChildren(scoreTable());
 }
-$('start').onclick=()=>once('start',async()=>accept(await hub.invoke('Start')));
-$('copy').onclick=()=>once('copy',async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',state.code);
-  try{await navigator.clipboard.writeText(url.href);toast('Einladungslink kopiert.');}
-  catch{const input=elem('input');input.value=url.href;input.readOnly=true;showDialog('Einladungslink',[input]);input.select();}
-});
-async function leave(){if(hub?.state==='Connected')await hub.invoke('Leave');clearRoom();}
-document.querySelectorAll('[data-leave]').forEach(b=>b.onclick=()=>once('leave',leave));
-function scoreTable(){
-  const table=elem('table',null,'scoretable'),head=table.createTHead(),header=head.insertRow(),duel=state.mode==='duel';
-  for(const label of ['Spieler',...Array.from({length:state.holeCount},(_,i)=>'B'+(i+1)),'Σ',...(duel?['Siege']:[])])header.append(elem('th',label));
-  const body=table.createTBody(),players=[...state.players].sort((a,b)=>(duel?b.wins-a.wins:0)||a.total-b.total);
-  for(const p of players){
-    const row=body.insertRow();row.dataset.mine=String(p.id===mine());
-    const holes=Array.from({length:state.holeCount},(_,i)=>p.scores[i]??(i===state.holeIndex?p.strokes:'–'));
-    for(const text of [p.name,...holes,p.total,...(duel?[p.wins]:[])])row.append(elem('td',text));
+$('start').onclick = () => once('start', async () => accept(await hub.invoke('Start')));
+$('copy').onclick = () =>
+  once('copy', async () => {
+    const url = new URL(location.href);
+    url.searchParams.set('room', state.code);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      toast('Einladungslink kopiert.');
+    } catch {
+      const input = elem('input');
+      input.value = url.href;
+      input.readOnly = true;
+      showDialog('Einladungslink', [input]);
+      input.select();
+    }
+  });
+async function leave() {
+  if (hub?.state === 'Connected') await hub.invoke('Leave');
+  clearRoom();
+}
+document.querySelectorAll('[data-leave]').forEach((b) => (b.onclick = () => once('leave', leave)));
+function scoreTable() {
+  const table = elem('table', null, 'scoretable'),
+    head = table.createTHead(),
+    header = head.insertRow(),
+    duel = state.mode === 'duel';
+  for (const label of [
+    'Spieler',
+    ...Array.from({ length: state.holeCount }, (_, i) => 'B' + (i + 1)),
+    'Σ',
+    ...(duel ? ['Siege'] : []),
+  ])
+    header.append(elem('th', label));
+  const body = table.createTBody(),
+    players = [...state.players].sort((a, b) => (duel ? b.wins - a.wins : 0) || a.total - b.total);
+  for (const p of players) {
+    const row = body.insertRow();
+    row.dataset.mine = String(p.id === mine());
+    const holes = Array.from(
+      { length: state.holeCount },
+      (_, i) => p.scores[i] ?? (i === state.holeIndex ? p.strokes : '–'),
+    );
+    for (const text of [p.name, ...holes, p.total, ...(duel ? [p.wins] : [])]) row.append(elem('td', text));
   }
   return table;
 }
-$('scores').onclick=()=>showDialog('Spielstand',[scoreTable()]);
-$('gameMenu').onclick=()=>{
-  const instruction=elem('button','Spielanleitung','secondary'),kit=elem('button','Meine Kugel','secondary'),exit=elem('button','Runde verlassen','linkbtn');
-  instruction.onclick=help;kit.onclick=wardrobe;exit.onclick=()=>once('leave',leave);showDialog('Spielmenü',[instruction,kit,exit]);
+$('scores').onclick = () => showDialog('Spielstand', [scoreTable()]);
+$('gameMenu').onclick = () => {
+  const instruction = elem('button', 'Spielanleitung', 'secondary'),
+    kit = elem('button', 'Meine Kugel', 'secondary'),
+    exit = elem('button', 'Runde verlassen', 'linkbtn');
+  instruction.onclick = help;
+  kit.onclick = wardrobe;
+  exit.onclick = () => once('leave', leave);
+  showDialog('Spielmenü', [instruction, kit, exit]);
 };
-function moving(p){return Math.hypot(p.vx,p.vz)>.0001||Math.abs(p.vy||0)>.0001;}
-function canShoot(){
-  const p=golfer();return Boolean(state?.phase==='playing'&&p&&!p.holed&&!moving(p)&&!connectionLost&&!shotPending&&
-    (state.mode==='simultaneous'||state.activePlayerId===p.id&&!state.players.some(moving)));
+function moving(p) {
+  return Math.hypot(p.vx, p.vz) > 0.0001 || Math.abs(p.vy || 0) > 0.0001;
 }
-function updateHud(){
-  if(state?.phase!=='playing')return;
-  const p=golfer(),active=state.players.find(v=>v.id===state.activePlayerId);
-  $('turnState').textContent=connectionLost?'Verbindung getrennt':p?.capped?'Schlaglimit erreicht':p?.holed?'Eingelocht!':canShoot()?'Du bist am Zug':state.mode!=='simultaneous'&&active?.id!==p?.id?(active?.name||'Mitspieler')+' ist am Zug':'Kugel in Bewegung';
-  $('strokes').textContent=(p?.strokes||0)+' '+(p?.strokes===1?'Schlag':'Schläge');
-  $('shoot').disabled=!canShoot();if($('shoot').disabled)cancelCharge();
+function canShoot() {
+  const p = golfer();
+  return Boolean(
+    state?.phase === 'playing' &&
+      p &&
+      !p.holed &&
+      !moving(p) &&
+      !connectionLost &&
+      !shotPending &&
+      (state.mode === 'simultaneous' || (state.activePlayerId === p.id && !state.players.some(moving))),
+  );
 }
-function cancelCharge(){charging=null;chargePointer=null;$('powerBar').style.width='0%';$('shootText').textContent='Schlag aufladen';}
-function startCharge(){if(charging!=null||!canShoot()||$('dialog').open)return;charging=performance.now();}
-const power=()=>Math.min(1,.035+Math.max(0,performance.now()-charging)/1400);
-function fire(){
-  if(charging==null)return;const strength=power();cancelCharge();if(!canShoot())return;
-  shotPending=true;updateHud();once('shoot',async()=>{
-    try{accept(await hub.invoke('Shoot',angle,strength));}finally{shotPending=false;updateHud();}
+function updateHud() {
+  if (state?.phase !== 'playing') return;
+  const p = golfer(),
+    active = state.players.find((v) => v.id === state.activePlayerId);
+  $('turnState').textContent = connectionLost
+    ? 'Verbindung getrennt'
+    : p?.capped
+      ? 'Schlaglimit erreicht'
+      : p?.holed
+        ? 'Eingelocht!'
+        : canShoot()
+          ? 'Du bist am Zug'
+          : state.mode !== 'simultaneous' && active?.id !== p?.id
+            ? (active?.name || 'Mitspieler') + ' ist am Zug'
+            : 'Kugel in Bewegung';
+  $('strokes').textContent = (p?.strokes || 0) + ' ' + (p?.strokes === 1 ? 'Schlag' : 'Schläge');
+  $('shoot').disabled = !canShoot();
+  if ($('shoot').disabled) cancelCharge();
+}
+function cancelCharge() {
+  charging = null;
+  chargePointer = null;
+  $('powerBar').style.width = '0%';
+  $('shootText').textContent = 'Schlag aufladen';
+}
+function startCharge() {
+  if (charging != null || !canShoot() || $('dialog').open) return;
+  charging = performance.now();
+}
+const power = () => Math.min(1, 0.035 + Math.max(0, performance.now() - charging) / 1400);
+function fire() {
+  if (charging == null) return;
+  const strength = power();
+  cancelCharge();
+  if (!canShoot()) return;
+  shotPending = true;
+  updateHud();
+  once('shoot', async () => {
+    try {
+      accept(await hub.invoke('Shoot', angle, strength));
+    } finally {
+      shotPending = false;
+      updateHud();
+    }
   });
 }
-const shot=$('shoot');
-shot.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();startCharge();if(charging!==null){chargePointer=e.pointerId;shot.setPointerCapture(e.pointerId);}};
-shot.onpointerup=e=>{if(e.pointerId===chargePointer)fire();};shot.onpointercancel=cancelCharge;shot.onlostpointercapture=()=>{if(chargePointer!=null)cancelCharge();};
-function tick(now){
-  if(state?.phase!=='playing'){animation=0;return;}
-  const dt=Math.min(.09,(now-lastTick)/1000);lastTick=now;angle+=dt*turnDir*1.35;
-  view.angle=angle;view.enabled=canShoot();view.draw();
-  if(charging!=null){const pct=Math.round(power()*100);$('powerBar').style.width=pct+'%';$('shootText').textContent=pct+' %';}
-  animation=requestAnimationFrame(tick);
+const shot = $('shoot');
+shot.onpointerdown = (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  startCharge();
+  if (charging !== null) {
+    chargePointer = e.pointerId;
+    shot.setPointerCapture(e.pointerId);
+  }
+};
+shot.onpointerup = (e) => {
+  if (e.pointerId === chargePointer) fire();
+};
+shot.onpointercancel = cancelCharge;
+shot.onlostpointercapture = () => {
+  if (chargePointer != null) cancelCharge();
+};
+function tick(now) {
+  if (state?.phase !== 'playing') {
+    animation = 0;
+    return;
+  }
+  const dt = Math.min(0.09, (now - lastTick) / 1000);
+  lastTick = now;
+  angle += dt * turnDir * 1.35;
+  view.angle = angle;
+  view.enabled = canShoot();
+  view.draw();
+  if (charging != null) {
+    const pct = Math.round(power() * 100);
+    $('powerBar').style.width = pct + '%';
+    $('shootText').textContent = pct + ' %';
+  }
+  animation = requestAnimationFrame(tick);
 }
-function bindCanvas(canvas){
-  canvas.onpointerdown=e=>{if(e.button!==0||drag)return;drag={id:e.pointerId,x:e.clientX,angle};canvas.setPointerCapture(e.pointerId);};
-  canvas.onpointermove=e=>{if(drag?.id===e.pointerId)angle=drag.angle+(e.clientX-drag.x)*.006;};
-  const end=e=>{if(drag?.id===e.pointerId)drag=null;};canvas.onpointerup=end;canvas.onpointercancel=end;canvas.onlostpointercapture=end;
+function bindCanvas(canvas) {
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0 || drag) return;
+    drag = { id: e.pointerId, x: e.clientX, angle };
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove = (e) => {
+    if (drag?.id === e.pointerId) angle = drag.angle + (e.clientX - drag.x) * 0.006;
+  };
+  const end = (e) => {
+    if (drag?.id === e.pointerId) drag = null;
+  };
+  canvas.onpointerup = end;
+  canvas.onpointercancel = end;
+  canvas.onlostpointercapture = end;
 }
 bindCanvas($('gameCanvas'));
-for(const [id,dir] of [['left',-1],['right',1]]){
-  const b=$(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);angle+=dir*.018;turnDir=dir;};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>turnDir=0;
+for (const [id, dir] of [
+  ['left', -1],
+  ['right', 1],
+]) {
+  const b = $(id);
+  b.onpointerdown = (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    angle += dir * 0.018;
+    turnDir = dir;
+  };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => (turnDir = 0);
 }
-$('cam').onclick=()=>{view.overhead=!view.overhead;view.snapCamera=true;$('cam').textContent=view.overhead?'Kugelkamera':'Übersicht';};
-window.addEventListener('keydown',e=>{
-  if(state?.phase!=='playing'||$('dialog').open||e.altKey||e.ctrlKey||e.metaKey)return;
-  if(e.code==='Space'){e.preventDefault();if(!e.repeat)startCharge();}
-  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();turnDir=e.key==='ArrowLeft'?-1:1;}
-});
-window.addEventListener('keyup',e=>{
-  if(e.code==='Space'&&charging!=null&&chargePointer===null){e.preventDefault();fire();}
-  if(e.key==='ArrowLeft'||e.key==='ArrowRight')turnDir=0;
-});
-window.addEventListener('blur',()=>{cancelCharge();turnDir=0;drag=null;});
-async function boot(){
-  $('createBtn').disabled=$('prev').disabled=$('next').disabled=true;
-  const [settings,account]=await Promise.allSettled([json('api/catalog'),json('/api/matgame/session')]);
-  if(settings.status==='rejected'){
-    const retry=elem('button','Erneut laden','primary');retry.onclick=()=>location.reload();
-    showDialog('Kursauswahl nicht erreichbar',[elem('p','Der Spielserver konnte die Kurse nicht laden.'),retry]);return;
+$('cam').onclick = () => {
+  view.overhead = !view.overhead;
+  view.snapCamera = true;
+  $('cam').textContent = view.overhead ? 'Kugelkamera' : 'Übersicht';
+};
+window.addEventListener('keydown', (e) => {
+  if (state?.phase !== 'playing' || $('dialog').open || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!e.repeat) startCharge();
   }
-  catalog=settings.value;catalog.courses.sort((a,b)=>courseOrder.indexOf(a.theme)-courseOrder.indexOf(b.theme));
-  if(!catalog.skins.includes(skin))skin='classic';paintCatalog();
-  if(account.status==='fulfilled'){session=account.value;accountInfo();}
-  const invited=new URL(location.href).searchParams.get('room');
-  if(invited){$('joinCode').value=invited.slice(0,12).toUpperCase();chooseTab(true);}
-  const previous=roomCode();if(previous&&session?.account)await once('resume',async()=>{await connect();await resume(previous);});
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    turnDir = e.key === 'ArrowLeft' ? -1 : 1;
+  }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' && charging != null && chargePointer === null) {
+    e.preventDefault();
+    fire();
+  }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') turnDir = 0;
+});
+window.addEventListener('blur', () => {
+  cancelCharge();
+  turnDir = 0;
+  drag = null;
+});
+async function boot() {
+  $('createBtn').disabled = $('prev').disabled = $('next').disabled = true;
+  const [settings, account] = await Promise.allSettled([json('api/catalog'), json('/api/matgame/session')]);
+  if (settings.status === 'rejected') {
+    const retry = elem('button', 'Erneut laden', 'primary');
+    retry.onclick = () => location.reload();
+    showDialog('Kursauswahl nicht erreichbar', [
+      elem('p', 'Der Spielserver konnte die Kurse nicht laden.'),
+      retry,
+    ]);
+    return;
+  }
+  catalog = settings.value;
+  catalog.courses.sort((a, b) => courseOrder.indexOf(a.theme) - courseOrder.indexOf(b.theme));
+  if (!catalog.skins.includes(skin)) skin = 'classic';
+  paintCatalog();
+  if (account.status === 'fulfilled') {
+    session = account.value;
+    accountInfo();
+  }
+  const invited = new URL(location.href).searchParams.get('room');
+  if (invited) {
+    $('joinCode').value = invited.slice(0, 12).toUpperCase();
+    chooseTab(true);
+  }
+  const previous = roomCode();
+  if (previous && session?.account)
+    await once('resume', async () => {
+      await connect();
+      await resume(previous);
+    });
 }
 boot().catch(report);
