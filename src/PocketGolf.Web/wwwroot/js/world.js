@@ -1,6 +1,37 @@
 import * as T from '../lib/three/three.module.js';
+import { landmarks } from './landmarks.js';
 
 export const looks = {
+  harbor: {
+    label: 'Piratenhafen',
+    sky: '#80cada',
+    land: '#46a9ae',
+    grass: '#58b49a',
+    stripe: '#69c1a8',
+    rail: '#f7cc85',
+    edge: '#8d6050',
+    accent: '#fa7056',
+  },
+  lunar: {
+    label: 'Raumfahrt',
+    sky: '#242445',
+    land: '#696780',
+    grass: '#63869b',
+    stripe: '#7497a6',
+    rail: '#b9dde5',
+    edge: '#475875',
+    accent: '#ffa967',
+  },
+  oasis: {
+    label: 'Wüste',
+    sky: '#f6c2a3',
+    land: '#ddad71',
+    grass: '#81b497',
+    stripe: '#91bfa0',
+    rail: '#f9ce87',
+    edge: '#ab7761',
+    accent: '#eb6651',
+  },
   alpine: {
     label: 'Low Poly',
     sky: '#b5e5e3',
@@ -54,6 +85,8 @@ export const looks = {
 };
 
 const box = new T.BoxGeometry();
+const ring = new T.TorusGeometry(1, 0.24, 7, 24);
+const pyramid = new T.ConeGeometry(1, 1, 4);
 const ball = new T.SphereGeometry(1, 16, 10);
 const rock = new T.DodecahedronGeometry(1, 0);
 const cylinder = (n) => new T.CylinderGeometry(1, 1, 1, n);
@@ -179,6 +212,7 @@ function scenery(g, theme, h) {
     p = looks[theme] || looks.alpine;
   block(g, p.land, 0, -1.7, 0, 210, 1.5, 210);
   g = group(g, 0, -0.93, 0);
+  landmarks(g, theme, h, { block, shape, group, rock, round, peak, taper, ball, ring, pyramid });
   if (theme === 'alpine') {
     for (let i = 0; i < 8; i++) mountain(g, -41 + i * 10, -l - 14 - (i % 3) * 3, 1.4 + (i % 3) * 0.51);
     for (const [x, z, s] of [
@@ -251,7 +285,7 @@ function scenery(g, theme, h) {
     }
     for (const side of [-1, 1]) tower(g, side * (w + 5), -l - 6, 1.28);
     shape(g, ball, '#ffe9b7', -w - 12, 13, -l - 16, 3, 3, 3);
-  } else {
+  } else if (theme === 'kitchen') {
     for (let i = 0; i < 26; i++) block(g, '#cb9668', 0, 0.01, -63 + i * 5, 170, 0.06, 0.12);
     mug(g, -w - 5, -l + 1, 1.78);
     cheese(g, w + 3.4, l - 3, 1.6);
@@ -363,6 +397,45 @@ function courseObstacle(g, theme, o) {
           -a,
         );
       }
+    } else if (theme === 'harbor') {
+      body('#ae7449', height / 2, height);
+      for (const f of [0.14, 0.78]) body('#50585a', height * f, height * 0.13);
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        block(
+          g,
+          '#845334',
+          x + Math.cos(a) * radius * 0.99,
+          height / 2,
+          z + Math.sin(a) * radius * 0.99,
+          0.03,
+          height * 0.93,
+          0.04,
+        );
+      }
+      body('#d7a564', height + 0.012, 0.025, 0.92 * radius);
+    } else if (theme === 'lunar') {
+      body('#536784', height / 2, height);
+      body('#abcbd0', height * 0.83, height * 0.25);
+      body('#72ead5', height + 0.015, 0.03, radius * 0.7);
+      for (let i = 0; i < 6; i++) {
+        let a = (i * Math.PI) / 3;
+        shape(
+          g,
+          rock,
+          '#e3ce91',
+          x + radius * 0.8 * Math.cos(a),
+          height + 0.03,
+          z + radius * 0.8 * Math.sin(a),
+          0.08,
+          0.06,
+          0.08,
+        );
+      }
+    } else if (theme === 'oasis') {
+      body('#d09c64', height / 2, height);
+      for (const f of [0.15, 0.52, 0.9]) body('#f0c68e', height * f, height * 0.12);
+      body('#75a9a0', height + 0.01, 0.03, radius * 0.63);
     } else if (theme === 'spooky') {
       body('#4f4a61', height / 2, height);
       body('#726c82', height * 0.83, height * 0.2);
@@ -405,6 +478,15 @@ function courseObstacle(g, theme, o) {
         dz = (((i * 0.717) % 1) - 0.5) * depth * 0.65;
       const r = Math.min(width, depth) * (0.075 + 0.03 * (i % 3));
       shape(g, round, '#c68b38', x + dx, height + 0.009, z + dz, r, 0.014, r);
+    }
+  } else if (theme === 'lunar' || theme === 'oasis' || theme === 'harbor') {
+    const p = looks[theme];
+    boxAt(p.edge, height / 2, width, height, depth);
+    for (let i = 0; i < Math.ceil(width); i++) {
+      const step = width / Math.ceil(width),
+        dx = x - width / 2 + (i + 0.5) * step;
+      block(g, p.rail, dx, height + 0.015, z, step - 0.04, 0.08, depth + 0.025);
+      if (i % 2 === 0) block(g, p.accent, dx, height * 0.6, z, step * 0.57, height * 0.17, depth + 0.04);
     }
   } else if (theme === 'comic') {
     boxAt('#ec7751', height / 2, width, height, depth);
@@ -552,22 +634,157 @@ export function courseMesh(theme, h) {
   shape(g, round, '#253f41', x, 0.044, z, h.cupRadius, 0.023, h.cupRadius);
   shape(g, tube, '#faedcd', x, 1.75, z, 0.055, 3.5, 0.055);
   for (let i = 0; i < 3; i++) shape(g, tube, '#c65f4c', x, 0.7 + i * 0.83, z, 0.057, 0.36, 0.057);
-  const flagGeo = new T.BufferGeometry();
-  const vertices = [
-    0, 0, 0, 0.82, -0.1, 0.08, 0.74, -0.63, 0.19, 0, 0, 0, 0.74, -0.63, 0.19, 0, -0.58, 0, 0.82, -0.1, 0.08,
-    1.45, -0.21, 0.04, 0.74, -0.63, 0.19,
-  ];
-  const back = [];
-  for (let i = 0; i < vertices.length; i += 9)
-    back.push(...vertices.slice(i + 6, i + 9), ...vertices.slice(i + 3, i + 6), ...vertices.slice(i, i + 3));
-  flagGeo.setAttribute('position', new T.Float32BufferAttribute([...vertices, ...back], 3));
-  flagGeo.computeVertexNormals();
-  shape(g, flagGeo, p.accent, x, 3.48, z, 1, 1, 1);
   for (const dx of [-0.65, 0.65]) shape(g, tube, '#faf1d6', h.tee.x + dx, 0.015, h.tee.z, 0.1, 0.035, 0.1);
   const mesh = batch(g);
-  const shared = [box, ball, rock, tube, round, taper, peak];
+  // Stable world-space turf fibres and sand mottling survive batching and mip out at distance.
+  mesh.material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 landPos;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlandPos=position;');
+    shader.fragmentShader =
+      'varying vec3 landPos;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+      float texel=fract(sin(dot(floor(landPos.xz*28.),vec2(17.91,63.72)))*3584.77);
+      float fibre=(texel-.5)*.11/(1.+35.*length(fwidth(landPos.xz)));
+      diffuseColor.rgb*=1.+fibre+.018*sin(landPos.z*6.+sin(landPos.x*3.));`,
+      );
+  };
+  const shared = [box, ball, rock, tube, round, taper, peak, ring, pyramid];
   g.traverse((o) => {
     if (o.isMesh && !shared.includes(o.geometry)) o.geometry.dispose();
   });
   return mesh;
+}
+
+export function animatedWorld(theme, h) {
+  const root = new T.Group(),
+    actors = [],
+    l = h.length / 2,
+    w = h.width / 2;
+  const add = (model, move) => {
+    const mesh = batch(model);
+    root.add(mesh);
+    actors.push((t) => move(mesh, t));
+  };
+  const flagGeo = new T.PlaneGeometry(1.55, 0.65, 9, 3);
+  flagGeo.translate(0.775, -0.325, 0);
+  const flag = new T.Mesh(
+    flagGeo,
+    new T.MeshStandardMaterial({ color: looks[theme].accent, side: T.DoubleSide }),
+  );
+  flag.position.set(h.cup.x, 3.48, h.cup.z);
+  root.add(flag);
+  const dark = '#364c50',
+    white = '#ffedcc';
+  if (theme === 'harbor') {
+    const surface = new T.Mesh(
+      new T.PlaneGeometry(185, 185),
+      new T.ShaderMaterial({
+        uniforms: { time: { value: 0 } },
+        vertexShader:
+          'varying vec2 sea;void main(){sea=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader: `varying vec2 sea;uniform float time;void main(){
+        float s=sin(sea.y*2.7+time*1.35+sin(sea.x*.67+time*.4)*1.5);
+        float crest=smoothstep(.86,1.,s)*smoothstep(.4,.99,sin(sea.x*1.3+sea.y*.38+time*.4));
+        float swell=sin(sea.x*.19+sea.y*.42+time*.48)*.5+.5;
+        gl_FragColor=vec4(mix(vec3(.09,.43,.45),vec3(.18,.61,.58),swell)+crest*vec3(.22,.19,.15),1.);
+        #include <colorspace_fragment>
+      }`,
+      }),
+    );
+    surface.rotation.x = -Math.PI / 2;
+    surface.position.y = -0.89;
+    root.add(surface);
+    actors.push((t) => (surface.material.uniforms.time.value = t));
+  }
+  if (theme === 'harbor' || theme === 'castle') {
+    for (let i = 0; i < 6; i++)
+      for (const side of [-1, 1]) {
+        const wing = new T.Group();
+        const plume = shape(wing, rock, i % 2 ? white : '#e6ddd0', side * 0.43, 0, 0, 0.62, 0.115, 0.24);
+        plume.rotation.z = side * 0.19;
+        add(wing, (m, t) => {
+          const a = t * 0.17 + i * 1.12;
+          m.position.set(Math.sin(a) * (w + 7), 6.6 + (i % 3) + Math.sin(a * 2) * 0.8, -l + Math.cos(a) * 7);
+          m.rotation.y = a;
+          m.rotation.z = side * Math.sin(t * 5 + i) * 0.37;
+        });
+      }
+  } else if (theme === 'alpine' || theme === 'oasis') {
+    const balloon = new T.Group();
+    shape(balloon, ball, theme === 'alpine' ? '#d46f50' : '#538d94', 0, 2.1, 0, 1.8, 2.2, 1.8);
+    shape(balloon, round, white, 0, 2.16, 0, 1.83, 0.32, 1.83);
+    block(balloon, '#996944', 0, -1.62, 0, 1.05, 0.72, 0.92);
+    for (const s of [-1, 1]) block(balloon, dark, s * 0.48, -0.77, 0, 0.055, 1.28, 0.06);
+    add(balloon, (m, t) => {
+      m.position.set(-w - 6 + Math.sin(t * 0.09) * 6, 8 + Math.sin(t * 0.27) * 1.3, -l - 4);
+      m.rotation.z = Math.sin(t * 0.37) * 0.045;
+    });
+  } else if (theme === 'lunar') {
+    const probe = new T.Group();
+    shape(probe, rock, '#d7c09c', 0, 0, 0, 1.1, 0.9, 0.82);
+    block(probe, '#72829d', 0, 0, 0, 6, 0.1, 0.11);
+    for (const side of [-1, 1])
+      for (let i = 0; i < 3; i++) block(probe, '#4779ab', side * (1.3 + i * 0.72), 0, 0, 0.65, 0.11, 1.36);
+    add(probe, (m, t) => {
+      m.position.set(Math.sin(t * 0.11) * 17, 8.5 + Math.cos(t * 0.11) * 3, -l - 7);
+      m.rotation.set(0.24, t * 0.23, 0.22);
+    });
+  } else if (theme === 'comic') {
+    const bus = new T.Group();
+    block(bus, '#ffb74f', 0, 1.25, 0, 5.5, 2.1, 1.95);
+    for (let i = 0; i < 5; i++) block(bus, '#5295a7', -2 + i, 1.77, 0, 0.79, 0.78, 1.99);
+    for (const side of [-1, 1])
+      for (const x of [-1.76, 1.76])
+        shape(bus, round, dark, x, 0.45, side * 0.95, 0.5, 0.18, 0.5).rotation.x = Math.PI / 2;
+    add(bus, (m, t) => {
+      m.position.set(Math.sin(t * 0.12) * 14, -0.85, -l - 3.1);
+      m.rotation.y = Math.cos(t * 0.12) < 0 ? Math.PI : 0;
+    });
+  } else if (theme === 'kitchen') {
+    for (let i = 0; i < 5; i++) {
+      const steam = new T.Group();
+      shape(steam, rock, '#ffebd4', 0, 0, 0, 0.32, 0.6, 0.34);
+      add(steam, (m, t) => {
+        const f = (t * 0.18 + i * 0.2) % 1;
+        m.position.set(-w - 5 + Math.sin(f * 6) * 0.65, 7.6 + f * 3.1, -l + 1);
+        m.scale.setScalar(Math.sin(Math.PI * f) * 0.85 + 0.01);
+      });
+    }
+  } else {
+    for (let i = 0; i < 9; i++) {
+      const flame = new T.Group();
+      shape(flame, rock, '#b3ffde', 0, 0, 0, 0.18, 0.42, 0.18);
+      add(flame, (m, t) => {
+        m.position.set(
+          (i % 2 ? 1 : -1) * (w + 1.9) + Math.sin(t + i) * 0.7,
+          1.4 + Math.sin(t * 1.4 + i) * 0.6,
+          -l + i * 3.8,
+        );
+        m.rotation.y = t;
+      });
+    }
+  }
+  return {
+    root,
+    update(t) {
+      const a = flagGeo.attributes.position;
+      for (let i = 0; i < a.count; i++) {
+        const x = a.getX(i);
+        a.setZ(i, x * 0.16 * Math.sin(x * 4.5 - t * 4.3 + a.getY(i)));
+      }
+      a.needsUpdate = true;
+      actors.forEach((fn) => fn(t));
+    },
+    dispose() {
+      root.traverse((o) => {
+        if (o.isMesh) {
+          o.geometry.dispose();
+          o.material.dispose();
+        }
+      });
+    },
+  };
 }

@@ -1,5 +1,5 @@
 import * as T from '../lib/three/three.module.js';
-import { courseMesh, looks } from './world.js';
+import { animatedWorld, courseMesh, looks } from './world.js';
 
 export const skins = {
   classic: { label: 'Clubweiß', color: '#fffbdf', mark: '', effect: '' },
@@ -175,6 +175,24 @@ export class CourseView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.scene = new T.Scene();
+    this.sky = new T.Mesh(
+      new T.SphereGeometry(160, 28, 12),
+      new T.ShaderMaterial({
+        side: T.BackSide,
+        depthWrite: false,
+        uniforms: { zenith: { value: new T.Color() }, horizon: { value: new T.Color() }, day: { value: 1 } },
+        vertexShader:
+          'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader: `varying vec3 dir;uniform vec3 zenith;uniform vec3 horizon;uniform float day;
+        void main(){vec3 n=normalize(dir);float h=smoothstep(-.05,.72,n.y);float sun=max(dot(n,normalize(vec3(-.6,.33,-.9))),0.);
+          vec3 sky=mix(horizon,zenith,h)+day*vec3(.62,.35,.15)*(pow(sun,30.)*.35+smoothstep(.9982,.9991,sun));
+          gl_FragColor=vec4(sky,1.);
+          #include <colorspace_fragment>
+        }`,
+      }),
+    );
+    this.sky.renderOrder = -2;
+    this.scene.add(this.sky);
     this.camera = new T.PerspectiveCamera(42, 1, 0.1, 220);
     this.scene.add(new T.HemisphereLight('#fff8e3', '#a0aaa1', 2.45));
     const sun = new T.DirectionalLight('#fff1d2', 2.15);
@@ -193,6 +211,12 @@ export class CourseView {
     this.lastTime = performance.now();
   }
   setCourse(theme, h) {
+    if (this.actors) {
+      this.scene.remove(this.actors.root);
+      this.actors.dispose();
+    }
+    this.actors = animatedWorld(theme, h);
+    this.scene.add(this.actors.root);
     if (this.terrain) {
       this.scene.remove(this.terrain);
       this.terrain.geometry.dispose();
@@ -202,6 +226,11 @@ export class CourseView {
     this.scene.add(this.terrain);
     this.h = h;
     const c = new T.Color((looks[theme] || looks.alpine).sky);
+    this.sky.material.uniforms.zenith.value.copy(c).multiplyScalar(0.65);
+    this.sky.material.uniforms.horizon.value
+      .copy(c)
+      .lerp(new T.Color(theme === 'lunar' ? '#56516c' : '#fff0c8'), theme === 'spooky' ? 0.12 : 0.35);
+    this.sky.material.uniforms.day.value = ['lunar', 'spooky', 'kitchen'].includes(theme) ? 0 : 1;
     this.scene.background = c;
     this.scene.fog = new T.FogExp2(c, 0.01);
     for (const obj of this.balls.values()) this.scene.remove(obj.root);
@@ -225,7 +254,8 @@ export class CourseView {
         this.balls.set(p.id, b);
       }
       b.player = p;
-      b.root.visible = !p.holed;
+      if (p.holed && b.holedAt == null) b.holedAt = performance.now();
+      if (!p.holed) b.holedAt = null;
     }
     for (const [key, b] of this.balls)
       if (!present.has(key)) {
@@ -246,6 +276,7 @@ export class CourseView {
     const now = performance.now(),
       dt = Math.min(0.09, (now - this.lastTime) / 1000);
     this.lastTime = now;
+    this.actors?.update(now / 1000);
     const ease = 1 - Math.exp(-14 * dt);
     for (const b of this.balls.values()) {
       const { x, z, vx, vz } = b.player;
@@ -254,6 +285,15 @@ export class CourseView {
       b.root.position.x = T.MathUtils.lerp(oldX, x, ease);
       b.root.position.z = T.MathUtils.lerp(oldZ, z, ease);
       b.root.position.y = T.MathUtils.lerp(b.root.position.y, b.player.y || 0, ease);
+      if (b.holedAt != null) {
+        const f = Math.min(1, (now - b.holedAt) / 450);
+        b.root.scale.setScalar(1 - f * f);
+        b.root.position.y -= 0.14 * f;
+        b.root.visible = f < 1;
+      } else {
+        b.root.visible = true;
+        b.root.scale.setScalar(1);
+      }
       b.mesh.rotation.x += (b.root.position.z - oldZ) / 0.31;
       b.mesh.rotation.z -= (b.root.position.x - oldX) / 0.31;
       if (b.flame) {
@@ -277,7 +317,13 @@ export class CourseView {
       const extent = Math.max(this.h.length * 1.04, this.h.width * 1.41);
       const scale = Math.max(0.88, 1.23 / this.camera.aspect);
       if (this.preview) {
-        this.desired.set(extent * 0.5 * scale, extent * 0.49 * scale, extent * 0.91 * scale);
+        const orbit = this.tour ? Math.sin(now * 0.000095) * 0.34 : 0;
+        const distance = this.tour ? Math.max(0.88, Math.min(1.16, scale)) : scale;
+        this.desired.set(
+          extent * (0.48 + orbit) * distance,
+          extent * (this.tour ? 0.41 : 0.49) * distance,
+          extent * (0.77 - orbit * 0.16) * distance,
+        );
         this.target.set(0, 1.25, -this.h.length * 0.11);
       } else {
         this.desired.set(extent * 0.58 * scale, extent * 0.85 * scale, extent * 0.85 * scale);
@@ -299,10 +345,14 @@ export class CourseView {
       this.arrow.position.copy(own.root.position);
       this.arrow.position.y += 0.08;
       this.arrow.rotation.y = -Math.PI / 2 - this.angle;
+      this.arrow.scale.set(1 + 0.15 * (this.charge || 0), 1, 1 + 1.6 * (this.charge || 0));
     }
     this.renderer.render(this.scene, this.camera);
   }
   dispose() {
+    this.sky.geometry.dispose();
+    this.sky.material.dispose();
+    this.actors?.dispose();
     this.terrain?.geometry.dispose();
     this.terrain?.material.dispose();
     this.arrow.children.forEach((m) => m.geometry.dispose());

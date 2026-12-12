@@ -22,13 +22,16 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 
 | Spielwelt | Auf der Bahn |
 |---|---|
+| Korsarenkai | Segelschiff, Leuchtturm, Möwen und Hafenstege |
+| Mondstation Selene | Forschungsstation, Solarpaneele, Satellit und Krater |
+| Oase der Winde | Basar, Palmen und Pyramiden hinter den Dünen |
 | Comic-Kiez | Bunte Vorstadthäuser, gestreifte Baustellenbaken und enge Hinterhofkurven |
 | Alpengrün | Low-Poly-Berge, Baumstämme und Felsengassen |
 | Zinnenburg | Fallgatter, Türme und gemauerte Hindernisse |
 | Spukmoor | Grabsteine, Irrlichter und verwinkelte Mauern |
 | Krümelküche | Riesige Tasse, Keksstapel und Käse auf einer Küchenarbeitsplatte |
 
-Sieben der 15 Bahnen haben Sprungrampen. Unter **Meine Kugel** stehen Clubweiß, Komet, Feuerball, Neon, Sternchen und Achter zur Auswahl. Die Wahl bleibt im Browser gespeichert und ist für die Mitspieler sichtbar.
+Zehn der 24 Bahnen haben Sprungrampen. Unter **Meine Kugel** stehen Clubweiß, Komet, Feuerball, Neon, Sternchen und Achter zur Auswahl. Die Wahl bleibt im Browser gespeichert und ist für die Mitspieler sichtbar.
 
 ## Administration
 

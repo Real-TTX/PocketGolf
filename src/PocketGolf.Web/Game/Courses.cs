@@ -14,6 +14,24 @@ public static class Courses
 {
     public static IReadOnlyList<Course> All { get; } = Array.AsReadOnly<Course>(
     [
+        World("harbor", "Korsarenkai",
+            Lane("Am Leuchtturm", 3, 17, 35, new(-4, 13), new(4, -13),
+                Post(-3, 4, 2.4f), Post(3, 3, 2.4f), Box(-3, -4, 8, 1.4f), Post(5, -8, 2))
+                .WithRamp(-3, 9.5f, 3, 4, 1.5f),
+            Lane("Die Hafenschleuse", 3, 13, 36, new(3, 14), new(-3, -14),
+                Box(3, 5, 6, 2), Box(-3, -2, 6, 2), Post(2, -8, 2.4f)),
+            Lane("Schatzpassage", 4, 19, 40, new(-5, 15), new(5, -16),
+                Post(0, 7, 4), Box(-4, 0, 8, 1.8f), Post(4, -4, 3), Box(4, -10, 7, 1.5f))),
+        World("lunar", "Mondstation Selene",
+            Lane("Landefeld", 2, 16, 29, new(-3, 10), new(3, -11), Post(-2, -1, 3), Post(4, 2, 2)),
+            Lane("Kraterkante", 3, 18, 38, new(4, 15), new(-5, -15), Box(2, 5, 9, 1.5f), Post(-4, -3, 4), Box(3, -8, 6, 1.4f))
+                .WithRamp(4, 11, 3, 5, 1.7f),
+            Lane("Solarfeld", 4, 15, 41, new(-4, 16), new(4, -17), Box(-4, 9, 6, 2), Box(3, 2, 6, 2), Box(-3, -6, 6, 2), Post(3, -12, 2))),
+        World("oasis", "Oase der Winde",
+            Lane("Karawanentor", 2, 17, 31, new(2, 11), new(-3, -12), Post(-3, 2, 3), Post(3, 2, 3), Post(0, -6, 2)),
+            Lane("Dünenkamm", 3, 16, 37, new(-4, 14), new(4, -14), Box(-3, 4, 6, 1.8f), Post(3, -2, 3.5f), Post(-2, -9, 3))
+                .WithRamp(-4, 10, 3.4f, 4.5f, 1.8f),
+            Lane("Am Basar", 4, 19, 39, new(4, 15), new(-5, -16), Box(3, 8, 9, 1.8f), Post(-4, 2, 3), Box(-3, -5, 9, 2), Post(4, -10, 3))),
         World("comic", "Comic-Kiez",
             Lane("Morgenrunde", 2, 13, 30, new(-3, 10.5f), new(3, -11),
                 Box(-2.8f, 0, 5, 1.4f), Post(3.2f, -4, 1.6f)),

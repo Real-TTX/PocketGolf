@@ -1,3 +1,4 @@
+import { clubhouse } from './clubhouse.js';
 import { looks } from './world.js';
 import { CourseView, skins } from './course.js';
 import { PlanView } from './plan.js';
@@ -10,7 +11,7 @@ function elem(tag, text, cls) {
   return node;
 }
 const modeNames = { simultaneous: 'Alle gleichzeitig', turns: 'Nacheinander', duel: 'Duell' };
-const courseOrder = ['alpine', 'comic', 'castle', 'spooky', 'kitchen'];
+const courseOrder = ['harbor', 'alpine', 'lunar', 'comic', 'oasis', 'castle', 'spooky', 'kitchen'];
 const pending = new Set(),
   cacheKey = 'pocketgolf.room',
   skinKey = 'pocketgolf.skin';
@@ -646,6 +647,7 @@ function tick(now) {
   lastTick = now;
   angle += dt * turnDir * 1.35;
   view.angle = angle;
+  view.charge = charging == null ? 0 : power();
   view.enabled = canShoot();
   view.draw();
   if (charging != null) {
@@ -733,10 +735,43 @@ async function boot() {
     session = account.value;
     accountInfo();
   }
+  clubhouse(
+    () => ({
+      page: previousMode,
+      course: state
+        ? courseFor(state.courseId) || {
+            id: state.courseId,
+            theme: state.courseId,
+            name: state.courseId,
+            holes: [state.hole],
+          }
+        : currentCourse(),
+      index: courseIndex,
+      count: catalog.courses.length,
+      bots: botCount,
+      mode: modeNames[$('mode').value],
+      skin,
+      room: state,
+      host: state?.hostId === mine(),
+      admin: session?.account?.isAdmin,
+    }),
+    (id) => {
+      if (id === 'mode') {
+        const options = [...$('mode').options].filter((o) => !o.disabled);
+        $('mode').value = options[(options.findIndex((o) => o.selected) + 1) % options.length].value;
+        updateBots();
+      } else if (id === 'join') joinMenu();
+      else if (id === 'leave') once('leave', leave);
+      else if (id === 'portal') location.assign('/');
+      else if (id === 'admin') location.assign('/Admin/PocketGolf');
+      else $(id === 'skins' ? 'skinNav' : id === 'create' ? 'createBtn' : id).click();
+    },
+  );
   const invited = new URL(location.href).searchParams.get('room');
   if (invited) {
     $('joinCode').value = invited.slice(0, 12).toUpperCase();
     chooseTab(true);
+    if (document.getElementById('clubStage') && !roomCode()) joinMenu($('joinCode').value);
   }
   const previous = roomCode();
   if (previous && session?.account)
@@ -744,5 +779,30 @@ async function boot() {
       await connect();
       await resume(previous);
     });
+}
+function joinMenu(code = '') {
+  const form = elem('form', null, 'guestform'),
+    input = elem('input'),
+    label = elem('label', 'Lobby-Code'),
+    submit = elem('button', 'Lobby beitreten', 'primary'),
+    browse = elem('button', 'Offene Lobbys ansehen', 'secondary');
+  label.htmlFor = input.id = 'inviteCode';
+  input.value = code;
+  input.required = true;
+  input.maxLength = 12;
+  input.autocomplete = 'off';
+  browse.type = 'button';
+  form.append(label, input, submit, browse);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    $('dialog').close();
+    once('enter', () => join(input.value));
+  };
+  browse.onclick = () => {
+    $('dialog').close();
+    $('browse').click();
+  };
+  showDialog('Lobby beitreten', [form]);
+  input.focus();
 }
 boot().catch(report);

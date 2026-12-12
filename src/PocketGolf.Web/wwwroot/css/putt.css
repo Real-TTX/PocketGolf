@@ -1000,3 +1000,33 @@ dialog::backdrop {
 .guestform .linkbtn {
   text-align: center;
 }
+#clubStage {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  background: #365b59;
+}
+#clubStage[hidden],
+.at-club :is(.topbar, #home, #lobby) {
+  display: none !important;
+}
+#clubStage canvas,
+#clubStage > div {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#clubStage button {
+  position: absolute;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.at-club #notice {
+  z-index: 15;
+}
