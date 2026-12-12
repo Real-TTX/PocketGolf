@@ -34,7 +34,9 @@ internal static class BallPhysics
         foreach (var ball in players)
         {
             if (ball.Holed || !ball.Airborne && ball.Velocity == Vector2.Zero) continue;
+            var previous = ball.Position;
             Move(hole, ball, dt);
+            FinalePhysics.Cross(hole, ball, previous, time);
             Capture(hole, ball);
         }
 
@@ -56,6 +58,8 @@ internal static class BallPhysics
                 BounceObstacle(hole, ball, obstacle);
             BlockRampSides(hole, ball);
             Track.MovingBarrier(hole, ball, time);
+            if (hole.Finale is { Kind: "clock" } clock)
+                Track.MovingBarrier(hole, ball, time, FinalePhysics.ClockGate(clock));
             Track.Rails(hole, ball);
             Capture(hole, ball);
         }
@@ -111,6 +115,17 @@ internal static class BallPhysics
         }
         else
             ball.Height = support;
+        if (hole.Deck is { } deck && InsideDeck(deck, ball.Position) &&
+            oldHeight + 2 * Radius <= deck.Y - .21f && ball.Height + 2 * Radius >= deck.Y - .22f && ball.VerticalSpeed > 0)
+        {
+            ball.Height = deck.Y - .22f - 2 * Radius;
+            ball.VerticalSpeed *= -.55f;
+        }
+        // The narrow edge is solid between its top and underside. The low lane stays open.
+        if (hole.Deck is { } ledge && !InsideDeck(ledge, oldPosition) &&
+            ball.Height < ledge.Y - .015f && ball.Height + 2 * Radius > ledge.Y - .22f)
+            BounceBox(ball, new(ledge.X, (ledge.NearZ + ledge.FarZ) / 2),
+                new(ledge.Width / 2, (ledge.NearZ - ledge.FarZ) / 2));
         var span = hole.Track.Span;
         if (span.Kind == "tunnel")
         {
@@ -132,6 +147,9 @@ internal static class BallPhysics
         BlockRampSides(hole, ball);
     }
 
+    private static bool InsideDeck(UpperDeck deck, Vector2 p) =>
+        Math.Abs(p.X - deck.X) <= deck.Width / 2 && p.Y <= deck.NearZ && p.Y >= deck.FarZ;
+
     private static Ramp? RampAt(Hole hole, Vector2 position)
     {
         foreach (var r in hole.Ramps)
@@ -148,6 +166,8 @@ internal static class BallPhysics
         var rampY = ramp == null ? 0 : RampHeight(ramp, pos.Y);
         var floor = Track.Floor(hole, pos.Y);
         var support = floor + rampY <= ceiling ? floor + rampY : floor;
+        if (hole.Deck is { } deck && deck.Y <= ceiling && InsideDeck(deck, pos))
+            support = Math.Max(support, deck.Y);
         foreach (var obstacle in hole.Obstacles)
         {
             var top = Track.Floor(hole, obstacle.Z) + obstacle.Height;

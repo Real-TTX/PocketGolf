@@ -156,7 +156,10 @@ export function clubhouse(read, act) {
           '   /   ' +
           String(m.index + 1).padStart(2, '0') +
           ' VON ' +
-          String(m.count).padStart(2, '0'),
+          String(m.count).padStart(2, '0') +
+          '   ·   ' +
+          c.holes.length +
+          ' BAHNEN',
         p,
         y - (small ? 76 : 99),
         13,

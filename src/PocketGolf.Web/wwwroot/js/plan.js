@@ -85,6 +85,29 @@ export class PlanView {
       ctx.fillStyle = p.rail;
       ctx.fillRect(r.x - r.width / 2, r.z - r.depth / 2, r.width, r.depth);
     }
+    if (lane.deck) {
+      const d = lane.deck;
+      ctx.fillStyle = '#ffe9a876';
+      ctx.strokeStyle = '#ffecac';
+      ctx.lineWidth = 0.14;
+      ctx.fillRect(d.x - d.width / 2, d.farZ, d.width, d.nearZ - d.farZ);
+      ctx.strokeRect(d.x - d.width / 2, d.farZ, d.width, d.nearZ - d.farZ);
+    }
+    if (lane.finale) {
+      const f = lane.finale;
+      circle(f.x, f.z, f.radius, '#e2af6c');
+      if (f.kind === 'portal') circle(f.exit.x, f.exit.z, 1, '#93e4ad');
+      if (f.kind === 'clock') {
+        ctx.globalAlpha =
+          hazardPose({ kind: 'gate', reach: f.radius, speed: 1.85, x: f.x }, this.state.trackTime || 0)
+            .bottom > 0.62
+            ? 0.4
+            : 1;
+        ctx.fillStyle = p.edge;
+        ctx.fillRect(f.x - f.radius, f.z - 0.24, f.radius * 2, 0.48);
+        ctx.globalAlpha = 1;
+      }
+    }
     circle(lane.cup.x, lane.cup.z, lane.cupRadius, '#28443e');
     ctx.fillStyle = p.accent;
     ctx.fillRect(lane.cup.x, lane.cup.z - 1.6, 1, 0.6);

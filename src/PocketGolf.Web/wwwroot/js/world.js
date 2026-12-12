@@ -1,3 +1,4 @@
+import { finaleActor } from './finale.js';
 import { sample, ribbon, movingKit } from './track.js';
 import * as T from '../lib/three/three.module.js';
 import { landmarks } from './landmarks.js';
@@ -664,6 +665,27 @@ export function courseMesh(theme, h) {
   return mesh;
 }
 
+// A separate batch lets the roof of the lower lane cut away around the local ball.
+function upperDeck(d, p) {
+  const g = new T.Group(),
+    length = d.nearZ - d.farZ,
+    mid = (d.nearZ + d.farZ) / 2;
+  block(g, p.edge, d.x, d.y - 0.11, mid, d.width, 0.22, length);
+  const boards = Math.ceil(length);
+  for (let i = 0; i < boards; i++) {
+    const z = d.nearZ - ((i + 0.5) * length) / boards;
+    block(g, i % 2 ? p.stripe : p.grass, d.x, d.y - 0.021, z, d.width - 0.12, 0.045, length / boards);
+  }
+  for (const side of [-1, 1]) {
+    block(g, '#ffe9a8', d.x + side * (d.width / 2 - 0.14), d.y + 0.009, mid, 0.13, 0.025, length - 0.1);
+    block(g, p.rail, d.x + side * (d.width / 2 - 0.08), d.y - 0.17, mid, 0.12, 0.12, length);
+    for (const z of [d.nearZ - 0.9, mid, d.farZ + 0.9]) {
+      block(g, '#fff4c4', d.x + side * 0.31, d.y + 0.033, z, 0.115, 0.035, 0.87).rotation.y = side * 0.79;
+    }
+  }
+  return batch(g);
+}
+
 export function animatedWorld(theme, h) {
   const root = new T.Group(),
     actors = [],
@@ -674,6 +696,12 @@ export function animatedWorld(theme, h) {
     root.add(mesh);
     actors.push((t) => move(mesh, t));
   };
+  const deck = h.deck && upperDeck(h.deck, looks[theme]);
+  if (deck) {
+    root.add(deck);
+    deck.material.transparent = true;
+  }
+  const animateFinale = finaleActor(root, h);
   const moveHazard = movingKit(root, h, looks[theme], theme);
   const flagGeo = new T.PlaneGeometry(1.55, 0.65, 9, 3);
   flagGeo.translate(0.775, -0.325, 0);
@@ -776,8 +804,20 @@ export function animatedWorld(theme, h) {
   }
   return {
     root,
-    update(t, simulationTime = t, subjectZ) {
+    update(t, simulationTime = t, subjectZ, player) {
+      if (deck) {
+        const d = h.deck;
+        const below =
+          player &&
+          Math.abs(player.x - d.x) < d.width / 2 + 1 &&
+          player.z < d.nearZ + 2 &&
+          player.z > d.farZ - 2 &&
+          player.y < d.y - 0.38;
+        deck.material.opacity = below ? 0.25 : 1;
+        deck.material.depthWrite = !below;
+      }
       moveHazard(simulationTime, subjectZ);
+      animateFinale?.(simulationTime);
       const a = flagGeo.attributes.position;
       for (let i = 0; i < a.count; i++) {
         const x = a.getX(i);

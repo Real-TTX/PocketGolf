@@ -19,7 +19,7 @@ public sealed class MatchTests
         room.Join("host", "Ada");
         var state = room.Start("host");
         // Drive the host through the same public shot command as a browser. The room drives the bot seats.
-        for (var tick = 0; tick < 40_000 && state.Phase == "playing"; tick++)
+        for (var tick = 0; tick < 15_000 * state.HoleCount && state.Phase == "playing"; tick++)
         {
             var host = state.Players.Single(p => !p.IsBot);
             bool atRest = !Moving(host);

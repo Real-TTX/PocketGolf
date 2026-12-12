@@ -59,7 +59,7 @@ public sealed class RoomTests
     {
         foreach (var course in Courses.All)
         {
-            Assert.True(course.Holes.Count >= 3);
+            Assert.Equal(9, course.Holes.Count);
             foreach (var bots in new[] { 0, 1 })
             {
                 var room = new GameRoom("TEST", course.Id, "turns", bots);

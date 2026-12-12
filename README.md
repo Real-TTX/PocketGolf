@@ -1,6 +1,6 @@
 # PocketGolf
 
-Multiplayer-Minigolf im Browser für [MatGame](https://github.com/Real-TTX/MatGame). Spiele drei Bahnen pro Kurs, ziele über die Bande und schubse fremde Kugeln aus der Ideallinie.
+Multiplayer-Minigolf im Browser für [MatGame](https://github.com/Real-TTX/MatGame). Spiele neun Bahnen pro Kurs, ziele über die Bande und schubse fremde Kugeln aus der Ideallinie.
 
 ![Drei Kugeln vor einem Stapel Sandwichkekse in der Krümelküche](src/PocketGolf.Web/wwwroot/img/cover.webp)
 
@@ -31,7 +31,9 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 | Spukmoor | Das feuchte Grün rollt schnell, Moos bremst. Auf den Stegen schwingen Hindernisse durch die Schlaglinie. |
 | Krümelküche | Zwischen riesigen Küchenutensilien geht es über Rampen, unter Regalen hindurch und an einem beweglichen Nudelholz vorbei. |
 
-Alle 24 Bahnen haben ein bewegliches Hindernis. Zehn Bahnen haben zusätzlich eine Sprungrampe.
+Jede Welt hat neun Bahnen. Auf Bahn 5, 7 und 9 führt eine Sprungrampe auf ein Oberdeck. Triff die Landefläche, um zwei Hindernisse zu überqueren, oder spiele die Schikane darunter. Seitlich oder am Ende des Decks fällt die Kugel wieder auf die untere Ebene.
+
+Das neunte Loch hat in jeder Welt eine eigene Mechanik. Am Kai schickt ein Kraken wechselnde Wellen, in den Alpen zieht eine Lawine die Kugel talwärts und auf dem Mond hebt die Schwerkraftschleuder sie Richtung Fahne. Im Kiez wartet ein Flipperpilz, in der Oase ein Sandwirbel und in der Burg ein zweites Fallgatter mit eigenem Takt. Der Moorspiegel versetzt die Kugel hinter den Schwingarm. In der Küche schießt ein Toaster sie über den Mixer.
 Unter **Meine Kugel** stehen Clubweiß, Komet, Feuerball, Neon, Sternchen und Achter zur Auswahl. Die Wahl bleibt im Browser gespeichert und ist für die Mitspieler sichtbar.
 
 ## Administration

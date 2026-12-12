@@ -282,6 +282,7 @@ export class CourseView {
       now / 1000,
       trackTime == null ? now / 1000 : trackTime + Math.min(0.1, (now - this.receivedAt) / 1000),
       this.overhead ? undefined : this.balls.get(this.id)?.player.z,
+      this.balls.get(this.id)?.player,
     );
     const ease = 1 - Math.exp(-14 * dt);
     for (const b of this.balls.values()) {

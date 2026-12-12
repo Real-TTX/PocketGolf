@@ -135,9 +135,9 @@ internal static class Track
     }
     private static readonly int[] Sides = [-1, 1];
 
-    internal static void MovingBarrier(Hole h, Golfer ball, float time)
+    internal static void MovingBarrier(Hole h, Golfer ball, float time, Mechanism? extra = null)
     {
-        var m = h.Track.Mover; float phase = time * m.Speed;
+        var m = extra ?? h.Track.Mover; float phase = time * m.Speed;
         var center = new Vector2(m.X, m.Z); var angle = 0f; var half = m.Reach; var velocity = Vector2.Zero; float omega = 0;
         var floor = Floor(h, m.Z);
         if (m.Kind == "gate")

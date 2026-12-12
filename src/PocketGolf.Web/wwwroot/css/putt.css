@@ -576,6 +576,7 @@ h3 {
   color: var(--muted);
   margin: 7px 0 23px;
 }
+.score-scroll { max-width: 100%; overflow-x: auto; }
 .scoretable {
   border-collapse: collapse;
   width: 100%;
