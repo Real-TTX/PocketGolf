@@ -1,0 +1,26 @@
+name: PocketGolf
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: PocketGolf
+      - uses: actions/checkout@v4
+        with:
+          repository: Real-TTX/MatGame
+          path: MatGame
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test PocketGolf/PocketGolf.slnx -c Release
+      - name: Check browser modules
+        shell: bash
+        run: |
+          for script in PocketGolf/src/PocketGolf.Web/wwwroot/js/*.js; do
+            node --check --input-type=module < "$script"
+          done

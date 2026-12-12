@@ -1,0 +1,61 @@
+@page "/Admin/PocketGolf"
+@model PocketGolf.Web.Pages.GolfAdminModel
+@{
+    ViewData["Title"] = "PocketGolf";
+    ViewData["PageSub"] = "Partien im Blick behalten und Regeln für neue Räume festlegen.";
+    ViewData["Crumbs"] = new List<(string, string?)> { ("Administration", "/Admin"), ("PocketGolf", null) };
+}
+@section TopActions {
+    <a class="mat-btn mat-btn--secondary" href="/pocketgolf/">@Ui.Icon("flag")<span>Zum Golfplatz</span></a>
+}
+
+<div class="mat-form">
+    <section class="mat-card">
+        <div class="mat-card__head"><h2 class="mat-card__title">Aktuelle Räume</h2></div>
+        @if (Model.Rooms.Count == 0)
+        {
+            <div class="mat-card__body"><p class="mat-muted">Derzeit ist kein Raum geöffnet.</p></div>
+        }
+        else
+        {
+            <md-table caption="Aktuelle PocketGolf-Räume">
+                <thead><tr><th>Raumcode</th><th>Spielwelt</th><th>Modus</th><th>Status</th><th>Belegte Plätze</th></tr></thead>
+                <tbody>
+                    @foreach (var room in Model.Rooms)
+                    {
+                        <tr>
+                            <td data-label="Raumcode" class="mat-mono">@room.Code</td>
+                            <td data-label="Spielwelt">@room.Course</td>
+                            <td data-label="Modus">@room.Mode</td>
+                            <td data-label="Status">@room.Phase</td>
+                            <td data-label="Belegte Plätze">@room.Players / @room.Capacity</td>
+                        </tr>
+                    }
+                </tbody>
+            </md-table>
+        }
+    </section>
+
+    <form method="post" class="mat-form">
+        <input type="hidden" asp-for="Revision" />
+        <partial name="_FormSummary" model="ViewData.ModelState" />
+        <section class="mat-card">
+            <div class="mat-card__head"><h2 class="mat-card__title">Regeln für neue Räume</h2></div>
+            <div class="mat-card__body mat-form">
+                <md-field name="MaxPlayers" kind="number" label="Plätze pro Raum" value="@Model.MaxPlayers" min="1" max="8" required hint="Jede Person und jeder Bot belegt einen Platz." />
+                <md-field name="MaxBots" kind="number" label="Höchstens so viele Bots" value="@Model.MaxBots" min="0" max="7" required hint="Mit 0 sind nur menschliche Mitspieler zugelassen." />
+                <fieldset class="mat-field">
+                    <legend class="mat-label">Spielwelten in der Kursauswahl</legend>
+                    @foreach (var course in Courses.All)
+                    {
+                        <label class="mat-check">
+                            <input type="checkbox" name="EnabledCourses" value="@course.Id" checked="@Model.EnabledCourses.Contains(course.Id)" />
+                            <span class="mat-check__text"><strong>@course.Name</strong></span>
+                        </label>
+                    }
+                </fieldset>
+            </div>
+        </section>
+        <md-buttons save="Regeln speichern" back="/Admin/Games" />
+    </form>
+</div>

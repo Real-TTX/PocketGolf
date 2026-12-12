@@ -1,0 +1,135 @@
+import * as T from '../lib/three/three.module.js';
+import { courseMesh, looks } from './world.js';
+
+export const skins = {
+  classic: { label:'Clubweiß', color:'#fffbdf', mark:'', effect:'' },
+  comet: { label:'Komet', color:'#ff9d67', mark:'☄', effect:'glow' },
+  ember: { label:'Feuerball', color:'#ff783a', mark:'', effect:'fire' },
+  neon: { label:'Neon', color:'#bafb57', mark:'', effect:'glow' },
+  star: { label:'Sternchen', color:'#fad663', mark:'★', effect:'' },
+  eightball: { label:'Achter', color:'#373c48', mark:'8', effect:'' }
+};
+const ballGeometry=new T.SphereGeometry(.31,26,18);
+const diskGeometry=new T.CircleGeometry(1,28);
+const mats=new Map(),haloMats=new Map();
+function ballMaterial(id) {
+  if(mats.has(id)) return mats.get(id);
+  const s=skins[id]||skins.classic,c=document.createElement('canvas');
+  c.width=512;c.height=256;
+  const ctx=c.getContext('2d'); ctx.fillStyle=s.color;ctx.fillRect(0,0,512,256);
+  for(let row=0; row<14; row++) for(let i=0;i<31;i++){
+    const x=(i+(row%2)/2)*17,y=row*19;
+    ctx.fillStyle='#2126311c';ctx.beginPath();ctx.ellipse(x,y,4.7,3.8,0,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle='#ffffff48';ctx.beginPath();ctx.ellipse(x+.5,y+1.5,3.7,2.1,0,0,2*Math.PI);ctx.fill();
+  }
+  if(s.mark) for(const x of [128,384]){
+    ctx.fillStyle=id==='eightball'?'#f8f3e7':'#ffffffae';ctx.beginPath();ctx.arc(x,124,38,0,Math.PI*2);ctx.fill();
+    ctx.font='bold 59px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#292d39';ctx.fillText(s.mark,x,126);
+  }
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+  const material=new T.MeshStandardMaterial({map,roughness:.43,emissive:s.effect?s.color:'#000000',emissiveIntensity:s.effect?.22:0});
+  mats.set(id,material);return material;
+}
+function haloMaterial(id){
+  if(haloMats.has(id)) return haloMats.get(id);
+  const c=document.createElement('canvas');c.width=c.height=64;
+  const s=skins[id],ctx=c.getContext('2d'),g=ctx.createRadialGradient(32,32,1,32,32,31);
+  g.addColorStop(0,s.color+'e6');g.addColorStop(.38,s.color+'90');g.addColorStop(1,s.color+'00');
+  ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
+  const m=new T.SpriteMaterial({map:new T.CanvasTexture(c),depthWrite:false,transparent:true});
+  haloMats.set(id,m);return m;
+}
+const shadowMaterial=new T.MeshBasicMaterial({color:'#293e39',transparent:true,opacity:.26,depthWrite:false});
+const arrowMaterial=new T.MeshBasicMaterial({color:'#fff6d0',depthTest:false});
+function aimArrow(){
+  const g=new T.Group();
+  const stick=new T.Mesh(new T.BoxGeometry(.09,.025,1.3),arrowMaterial);stick.position.z=-1.05;g.add(stick);
+  for(const s of [-1,1]){
+    const wing=new T.Mesh(new T.BoxGeometry(.09,.025,.55),arrowMaterial);
+    wing.rotation.y=s*.67;wing.position.set(s*.15,0,-1.62);g.add(wing);
+  }
+  g.renderOrder=5;g.children.forEach(c=>c.renderOrder=5);return g;
+}
+function makeBall(id) {
+  const root=new T.Group(),s=skins[id]||skins.classic;
+  const mesh=new T.Mesh(ballGeometry,ballMaterial(id)); mesh.castShadow=true;mesh.position.y=.32;root.add(mesh);
+  const shadow=new T.Mesh(diskGeometry,shadowMaterial);shadow.scale.set(.4,.26,1);shadow.position.set(.085,.021,.075);shadow.rotation.x=-Math.PI/2;root.add(shadow);
+  const sparks=[];
+  if(s.effect) {
+    const glow=new T.Sprite(haloMaterial(id));glow.position.y=.32;glow.scale.setScalar(1.2);root.add(glow);
+    if(s.effect==='fire') for(let i=0;i<4;i++){const spark=new T.Sprite(haloMaterial(id));root.add(spark);sparks.push(spark);}
+  }
+  return {root,mesh,sparks,id};
+}
+
+export class CourseView {
+  constructor(canvas,preview=false){
+    this.canvas=canvas; this.preview=preview; this.balls=new Map();this.angle=-Math.PI/2;this.overhead=false;
+    this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer:preview,powerPreference:preview?'low-power':'high-performance'});
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,preview?1.5:1.75));
+    this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFShadowMap;
+    this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(42,1,.1,220);
+    this.scene.add(new T.HemisphereLight('#fff8e3','#a0aaa1',2.45));
+    const sun=new T.DirectionalLight('#fff1d2',2.15);sun.position.set(-18,29,13);sun.castShadow=true;
+    Object.assign(sun.shadow.camera,{left:-26,right:26,top:30,bottom:-30,near:1,far:90});sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.035;
+    this.scene.add(sun);this.arrow=aimArrow();this.scene.add(this.arrow);this.arrow.visible=false;
+    this.target=new T.Vector3();this.desired=new T.Vector3();this.lastTime=performance.now();
+  }
+  setCourse(theme,h){
+    if(this.terrain){ this.scene.remove(this.terrain);this.terrain.geometry.dispose();this.terrain.material.dispose(); }
+    this.terrain=courseMesh(theme,h);this.scene.add(this.terrain);
+    this.h=h;const c=new T.Color((looks[theme]||looks.alpine).sky);this.scene.background=c;this.scene.fog=new T.FogExp2(c,.010);
+    for(const obj of this.balls.values()) this.scene.remove(obj.root);
+    this.balls.clear();this.snapCamera=true;
+  }
+  frame(snapshot,id,angle,enabled){
+    this.state=snapshot;this.id=id;this.angle=angle;this.enabled=enabled;
+    const present=new Set();
+    for(const p of snapshot.players){
+      present.add(p.id);let b=this.balls.get(p.id);
+      if(!b||b.id!==p.skin){
+        if(b)this.scene.remove(b.root);b=makeBall(p.skin);b.root.position.set(p.x,0,p.z);this.scene.add(b.root);this.balls.set(p.id,b);
+      }
+      b.player=p;b.root.visible=!p.holed;
+    }
+    for(const [key,b] of this.balls) if(!present.has(key)){this.scene.remove(b.root);this.balls.delete(key);}
+  }
+  draw(w=this.canvas.clientWidth,h=this.canvas.clientHeight){
+    if(!this.h||!w||!h) return;
+    if(this.width!==w||this.height!==h){
+      this.width=w;this.height=h;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.snapCamera=true;
+    }
+    const now=performance.now(),dt=Math.min(.09,(now-this.lastTime)/1000);this.lastTime=now;
+    const ease=1-Math.exp(-14*dt);
+    for(const b of this.balls.values()){
+      const {x,z,vx,vz}=b.player;
+      const oldX=b.root.position.x,oldZ=b.root.position.z;
+      b.root.position.x=T.MathUtils.lerp(oldX,x,ease);b.root.position.z=T.MathUtils.lerp(oldZ,z,ease);b.root.position.y=T.MathUtils.lerp(b.root.position.y,b.player.y||0,ease);
+      b.mesh.rotation.x+=(b.root.position.z-oldZ)/.31;b.mesh.rotation.z-=(b.root.position.x-oldX)/.31;
+      b.sparks.forEach((s,i)=>{const a=(now*.0015+i*.25)%1;s.position.set(Math.sin(i+a*4)*.11-vx*.024*a,.3+.8*a,Math.cos(i)*.07-vz*.024*a);s.scale.setScalar(.41*(1-a));});
+    }
+    const own=this.balls.get(this.id);
+    const subject=own?.root.visible?own:[...this.balls.values()].find(b=>b.root.visible);
+    const factor=this.snapCamera?1:1-Math.exp(-7*dt);
+    if(this.preview||this.overhead||!subject){
+      const extent=Math.max(this.h.length*1.04,this.h.width*1.41);
+      const scale=Math.max(.88,1.23/this.camera.aspect);
+      this.desired.set(extent*.58*scale,extent*.85*scale,extent*.85*scale);
+      this.target.lerp(new T.Vector3(0,0,-this.h.length*.03),factor);
+    }else{
+      const pos=subject.root.position,dx=Math.cos(this.angle),dz=Math.sin(this.angle);
+      const distance=this.camera.aspect<1?8:6.25;
+      this.desired.set(pos.x-dx*distance,4.95+pos.y,pos.z-dz*distance);
+      this.target.lerp(new T.Vector3(pos.x+dx*2,.15+pos.y,pos.z+dz*2),factor);
+    }
+    this.camera.position.lerp(this.desired,factor);this.camera.lookAt(this.target);
+    this.snapCamera=false;
+    this.arrow.visible=Boolean(own?.root.visible&&this.enabled);
+    if(this.arrow.visible){this.arrow.position.copy(own.root.position);this.arrow.position.y+=.08;this.arrow.rotation.y=-Math.PI/2-this.angle;}
+    this.renderer.render(this.scene,this.camera);
+  }
+  dispose(){
+    this.terrain?.geometry.dispose();this.terrain?.material.dispose();this.arrow.children.forEach(m=>m.geometry.dispose());
+    this.renderer.dispose();this.renderer.forceContextLoss();
+  }
+}

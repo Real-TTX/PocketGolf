@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PocketGolf.Web/PocketGolf.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PocketGolf.Tests/PocketGolf.Tests.csproj" />
+  </Folder>
+</Solution>
