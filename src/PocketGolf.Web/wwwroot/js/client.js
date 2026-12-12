@@ -252,8 +252,12 @@ function guestName() {
     form.append(label, input, submit, login);
     showDialog('Mitspielen', [form]);
     input.select();
-    const close = () => reject(Object.assign(Error(), { shown: true }));
-    $('dialog').addEventListener('close', close, { once: true });
+    const close = () => {
+      if ($('dialog').open) return;
+      $('dialog').removeEventListener('close', close);
+      reject(Object.assign(Error(), { shown: true }));
+    };
+    $('dialog').addEventListener('close', close);
     form.onsubmit = (e) => {
       e.preventDefault();
       const name = input.value.trim();
