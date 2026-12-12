@@ -239,6 +239,7 @@ export class CourseView {
   }
   frame(snapshot, id, angle, enabled) {
     this.state = snapshot;
+    this.receivedAt = performance.now();
     this.id = id;
     this.angle = angle;
     this.enabled = enabled;
@@ -276,7 +277,12 @@ export class CourseView {
     const now = performance.now(),
       dt = Math.min(0.09, (now - this.lastTime) / 1000);
     this.lastTime = now;
-    this.actors?.update(now / 1000);
+    const trackTime = this.state?.trackTime;
+    this.actors?.update(
+      now / 1000,
+      trackTime == null ? now / 1000 : trackTime + Math.min(0.1, (now - this.receivedAt) / 1000),
+      this.overhead ? undefined : this.balls.get(this.id)?.player.z,
+    );
     const ease = 1 - Math.exp(-14 * dt);
     for (const b of this.balls.values()) {
       const { x, z, vx, vz } = b.player;

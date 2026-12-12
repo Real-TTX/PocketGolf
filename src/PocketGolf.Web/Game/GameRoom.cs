@@ -8,7 +8,7 @@ public sealed record PlayerSnapshot(string Id, string Name, string Skin, bool Is
 
 public sealed record RoomSnapshot(string Code, string CourseId, string Mode, string Phase, string? HostId,
     string? ActivePlayerId, int HoleIndex, int HoleCount, Hole Hole, int MaxPlayers,
-    IReadOnlyList<PlayerSnapshot> Players, IReadOnlyList<string> WinnerIds, long Revision);
+    IReadOnlyList<PlayerSnapshot> Players, IReadOnlyList<string> WinnerIds, long Revision, float TrackTime);
 
 public sealed class GameRoom
 {
@@ -34,6 +34,7 @@ public sealed class GameRoom
     private double _advanceDelay;
     private double _accumulator;
     private long _revision;
+    private float _trackTime;
     private RoomSnapshot? _snapshot;
 
     public GameRoom(string code, string courseId, string mode, int bots, int maxPlayers = 8)
@@ -189,11 +190,13 @@ public sealed class GameRoom
             var row = i / columns;
             _players[i].Position = new Vector2(Hole.Tee.X + (column - (columns - 1) * .5f) * .95f,
                 Hole.Tee.Z + row * .95f);
+            _players[i].Height = Track.Floor(Hole, _players[i].Position.Y);
         }
     }
 
     private void BeginHole()
     {
+        _trackTime = 0;
         _holeScored = false;
         _turnInFlight = false;
         ArrangeTee();
@@ -201,7 +204,7 @@ public sealed class GameRoom
         {
             var p = _players[i];
             p.Velocity = Vector2.Zero;
-            p.Height = p.VerticalSpeed = 0;
+            p.VerticalSpeed = 0;
             p.Airborne = false;
             p.Strokes = 0;
             p.Holed = p.Capped = false;
@@ -234,26 +237,20 @@ public sealed class GameRoom
             return true;
         }
 
-        var dirty = false;
         foreach (var p in _players)
         {
             if (!p.IsBot || !CanHit(p)) continue;
             p.BotDelay -= StepSize;
             if (p.BotDelay > 0) continue;
             Hit(p, BotCaddie.Putt(Hole, p));
-            dirty = true;
         }
-        if (_players.Any(IsMoving))
-        {
-            BallPhysics.Step(Hole, _players, (float)StepSize);
-            dirty = true;
-        }
+        _trackTime += (float)StepSize;
+        BallPhysics.Step(Hole, _players, (float)StepSize, _trackTime);
         foreach (var p in _players)
         {
             if (!p.Holed && p.Strokes >= StrokeLimit && !IsMoving(p))
             {
                 p.Holed = p.Capped = true;
-                dirty = true;
             }
         }
         if (_players.All(p => p.Holed))
@@ -270,7 +267,7 @@ public sealed class GameRoom
             NextTurn(_players.FindIndex(p => p.Id == _activeId));
             return true;
         }
-        return dirty;
+        return true;
     }
 
     private void NextTurn(int after)
@@ -333,5 +330,5 @@ public sealed class GameRoom
         Array.AsReadOnly(_players.Select(p => new PlayerSnapshot(p.Id, p.Name, p.Skin, p.IsBot,
             p.Position.X, p.Position.Y, p.Velocity.X, p.Velocity.Y, p.Strokes,
             p.Scores.Sum() + (_holeScored ? 0 : p.Strokes), p.Holed,
-            Array.AsReadOnly(p.Scores.ToArray()), p.Wins, p.Capped, p.Height, p.VerticalSpeed)).ToArray()), _winnerIds, _revision);
+            Array.AsReadOnly(p.Scores.ToArray()), p.Wins, p.Capped, p.Height, p.VerticalSpeed)).ToArray()), _winnerIds, _revision, _trackTime);
 }

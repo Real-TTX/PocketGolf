@@ -1,3 +1,4 @@
+import { sample, ribbon, movingKit } from './track.js';
 import * as T from '../lib/three/three.module.js';
 import { landmarks } from './landmarks.js';
 
@@ -547,16 +548,9 @@ export function courseMesh(theme, h) {
     w = h.width,
     l = h.length;
   scenery(g, theme, h);
-  block(g, p.edge, 0, -0.52, 0, w + 0.72, 0.95, l + 0.72);
-  block(g, p.grass, 0, -0.06, 0, w, 0.12, l);
-  const strips = Math.max(4, Math.round(l / 2));
-  for (let i = 0; i < strips; i += 2)
-    block(g, p.stripe, 0, 0.004, -l / 2 + ((i + 0.5) * l) / strips, w, 0.008, l / strips);
-  for (const s of [-1, 1]) {
-    block(g, p.rail, s * (w / 2 + 0.12), 0.23, 0, 0.28, 0.46, l + 0.56);
-    block(g, p.rail, 0, 0.23, s * (l / 2 + 0.12), w, 0.46, 0.28);
-  }
-  for (const obstacle of h.obstacles) courseObstacle(g, theme, obstacle);
+  ribbon(g, h, p, { block, shape, round });
+  for (const obstacle of h.obstacles)
+    courseObstacle(group(g, 0, sample(h.track, obstacle.z).y, 0), theme, obstacle);
   for (const r of h.ramps || []) {
     const a = -r.width / 2,
       b = -a,
@@ -620,21 +614,33 @@ export function courseMesh(theme, h) {
       0,
       k,
     ];
+    for (let i = 1; i < faces.length; i += 3) faces[i] += sample(h.track, r.z + faces[i + 1]).y;
     geo.setAttribute('position', new T.Float32BufferAttribute(faces, 3));
     geo.computeVertexNormals();
     shape(g, geo, p.rail, r.x, 0.01, r.z, 1, 1, 1);
     for (let i = 1; i <= 3; i++) {
       const t = i / 4,
-        bar = block(g, p.edge, r.x, t * u + 0.031, r.z + f - t * r.depth, r.width * 0.84, 0.03, 0.13);
+        bar = block(
+          g,
+          p.edge,
+          r.x,
+          sample(h.track, r.z + f - t * r.depth).y + t * u + 0.031,
+          r.z + f - t * r.depth,
+          r.width * 0.84,
+          0.03,
+          0.13,
+        );
       bar.rotation.x = Math.atan2(u, r.depth);
     }
   }
   const { x, z } = h.cup;
-  shape(g, round, '#e5e2bd', x, 0.023, z, h.cupRadius + 0.08, 0.025, h.cupRadius + 0.08);
-  shape(g, round, '#253f41', x, 0.044, z, h.cupRadius, 0.023, h.cupRadius);
-  shape(g, tube, '#faedcd', x, 1.75, z, 0.055, 3.5, 0.055);
-  for (let i = 0; i < 3; i++) shape(g, tube, '#c65f4c', x, 0.7 + i * 0.83, z, 0.057, 0.36, 0.057);
-  for (const dx of [-0.65, 0.65]) shape(g, tube, '#faf1d6', h.tee.x + dx, 0.015, h.tee.z, 0.1, 0.035, 0.1);
+  const green = group(g, 0, sample(h.track, z).y, 0);
+  shape(green, round, '#e5e2bd', x, 0.023, z, h.cupRadius + 0.08, 0.025, h.cupRadius + 0.08);
+  shape(green, round, '#253f41', x, 0.044, z, h.cupRadius, 0.023, h.cupRadius);
+  shape(green, tube, '#faedcd', x, 1.75, z, 0.055, 3.5, 0.055);
+  for (let i = 0; i < 3; i++) shape(green, tube, '#c65f4c', x, 0.7 + i * 0.83, z, 0.057, 0.36, 0.057);
+  for (const dx of [-0.65, 0.65])
+    shape(g, tube, '#faf1d6', h.tee.x + dx, sample(h.track, h.tee.z).y + 0.015, h.tee.z, 0.1, 0.035, 0.1);
   const mesh = batch(g);
   // Stable world-space turf fibres and sand mottling survive batching and mip out at distance.
   mesh.material.onBeforeCompile = (shader) => {
@@ -668,13 +674,14 @@ export function animatedWorld(theme, h) {
     root.add(mesh);
     actors.push((t) => move(mesh, t));
   };
+  const moveHazard = movingKit(root, h, looks[theme], theme);
   const flagGeo = new T.PlaneGeometry(1.55, 0.65, 9, 3);
   flagGeo.translate(0.775, -0.325, 0);
   const flag = new T.Mesh(
     flagGeo,
     new T.MeshStandardMaterial({ color: looks[theme].accent, side: T.DoubleSide }),
   );
-  flag.position.set(h.cup.x, 3.48, h.cup.z);
+  flag.position.set(h.cup.x, sample(h.track, h.cup.z).y + 3.48, h.cup.z);
   root.add(flag);
   const dark = '#364c50',
     white = '#ffedcc';
@@ -769,7 +776,8 @@ export function animatedWorld(theme, h) {
   }
   return {
     root,
-    update(t) {
+    update(t, simulationTime = t, subjectZ) {
+      moveHazard(simulationTime, subjectZ);
       const a = flagGeo.attributes.position;
       for (let i = 0; i < a.count; i++) {
         const x = a.getX(i);

@@ -1,3 +1,4 @@
+import { sample } from './track.js';
 import { CourseView } from './course.js';
 import { looks } from './world.js';
 
@@ -78,7 +79,19 @@ export function clubhouse(read, act) {
     if (active !== c.id) {
       scene.setCourse(c.theme, h);
       scene.frame(
-        { players: [{ id: 'preview', x: h.tee.x, z: h.tee.z, skin: m.skin, vx: 0, vz: 0 }] },
+        {
+          players: [
+            {
+              id: 'preview',
+              x: h.tee.x,
+              y: sample(h.track, h.tee.z).y,
+              z: h.tee.z,
+              skin: m.skin,
+              vx: 0,
+              vz: 0,
+            },
+          ],
+        },
         'preview',
         0,
         false,
@@ -87,7 +100,19 @@ export function clubhouse(read, act) {
     }
     if (previous !== m.skin) {
       scene.frame(
-        { players: [{ id: 'preview', x: h.tee.x, z: h.tee.z, skin: m.skin, vx: 0, vz: 0 }] },
+        {
+          players: [
+            {
+              id: 'preview',
+              x: h.tee.x,
+              y: sample(h.track, h.tee.z).y,
+              z: h.tee.z,
+              skin: m.skin,
+              vx: 0,
+              vz: 0,
+            },
+          ],
+        },
         'preview',
         0,
         false,

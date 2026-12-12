@@ -13,7 +13,7 @@ internal static class BotCaddie
         var offset = target - bot.Position;
         var distance = offset.Length();
         if (distance < .001f) return Vector2.UnitX;
-        var speed = MathF.Min(BallPhysics.MaxSpeed, MathF.Sqrt(2 * BallPhysics.Friction * distance));
+        var speed = MathF.Min(BallPhysics.MaxSpeed, MathF.Sqrt(Math.Max(.5f, 2 * hole.Track.Drag * distance + 2 * hole.Track.Gravity * (Track.Floor(hole, target.Y) - Track.Floor(hole, bot.Position.Y)))));
         return offset * (speed / distance);
     }
 
@@ -22,6 +22,10 @@ internal static class BotCaddie
         var cup = new Vector2(hole.Cup.X, hole.Cup.Z);
         if (Visible(hole, start, cup)) return cup;
         List<Vector2> nodes = [start, cup];
+        foreach (var s in hole.Track.Sections)
+        {
+            foreach (var offset in new[] { -.68f, 0f, .68f }) Add(new(s.X + s.Half * offset, s.Z));
+        }
         foreach (var obstacle in hole.Obstacles)
         {
             var center = new Vector2(obstacle.X, obstacle.Z);
@@ -70,7 +74,8 @@ internal static class BotCaddie
 
         void Add(Vector2 p)
         {
-            if (Math.Abs(p.X) < hole.Width / 2 - BallPhysics.Radius &&
+            var s = Track.At(hole.Track, p.Y);
+            if (Math.Abs(p.X - s.X) < s.Half - BallPhysics.Radius &&
                 Math.Abs(p.Y) < hole.Length / 2 - BallPhysics.Radius)
                 nodes.Add(p);
         }
@@ -78,6 +83,12 @@ internal static class BotCaddie
 
     private static bool Visible(Hole hole, Vector2 start, Vector2 end)
     {
+        foreach (var s in hole.Track.Sections)
+        {
+            if ((s.Z - start.Y) * (s.Z - end.Y) >= 0) continue;
+            var x = float.Lerp(start.X, end.X, (s.Z - start.Y) / (end.Y - start.Y));
+            if (Math.Abs(x - s.X) > s.Half - Clearance) return false;
+        }
         foreach (var obstacle in hole.Obstacles)
         {
             var center = new Vector2(obstacle.X, obstacle.Z);

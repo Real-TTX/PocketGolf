@@ -11,6 +11,96 @@ export function landmarks(g, theme, hole, kit) {
     const n = Math.sin(i * 12.9898 + hole.length * 1.73) * 43758.5453;
     return n - Math.floor(n);
   };
+  // Distinct silhouettes on the far bank frame each hole from ball height.
+  const scene = group(g, w + 8 + (hole.par % 2) * 2, 0, l * 0.31, 1, theme === 'kitchen' ? 0.25 : -0.3);
+  const post = (x, z, height) => block(scene, timber, x, height / 2, z, 0.24, height, 0.24);
+  if (theme === 'harbor') {
+    for (const x of [-1.4, 1.4]) for (const z of [-1.3, 1.3]) post(x, z, 5.6);
+    block(scene, timber, 0, 5.4, 0, 3.8, 0.4, 3.7);
+    block(scene, dark, -2.1, 7, 0, 8.4, 0.28, 0.48).rotation.z = -0.2;
+    block(scene, '#6d5645', -6.1, 5.55, 0, 0.09, 4.5, 0.09);
+    block(scene, '#b98a53', -6.1, 2.7, 0, 1.5, 1.28, 1.35);
+    for (const x of [-6.6, -5.6]) block(scene, dark, x, 2.7, 0, 0.12, 1.34, 1.4);
+    for (let i = 0; i < 5; i++) {
+      shape(scene, round, '#96613b', (i % 3) * 1.17, 0.7 + Math.floor(i / 3) * 1.32, 3, 0.56, 1.3, 0.56);
+      shape(scene, round, dark, (i % 3) * 1.17, 1.02 + Math.floor(i / 3) * 1.32, 3, 0.57, 0.12, 0.57);
+    }
+  } else if (theme === 'alpine') {
+    for (const z of [-8, 9]) {
+      for (const x of [-0.65, 0.65]) {
+        const leg = block(scene, '#798782', x, 3.1, z, 0.23, 6.4, 0.25);
+        leg.rotation.z = x * 0.12;
+      }
+      block(scene, dark, 0, 6.3, z, 3.1, 0.24, 0.31);
+    }
+    for (const x of [-1.2, 1.2]) {
+      block(scene, dark, x, 6.42, 0.5, 0.055, 0.055, 19);
+    }
+    for (const z of [-4, 3.7]) {
+      block(scene, dark, 1.2, 5.86, z, 0.09, 1.1, 0.1);
+      block(scene, '#ce694e', 1.2, 4.66, z, 1.45, 1.4, 1.64);
+      block(scene, '#add5d0', 1.2, 4.92, z, 1.48, 0.67, 1.67);
+      block(scene, dark, 1.2, 5.39, z, 1.62, 0.16, 1.84);
+    }
+  } else if (theme === 'lunar') {
+    shape(scene, round, '#506278', 0, 0.75, 0, 1.4, 1.5, 1.4);
+    const dish = group(scene, 0, 1.5, 0, 1, 0.45);
+    dish.rotation.z = -0.52;
+    shape(dish, taper, '#bccacf', 0, 1.1, 0, 2.7, 1.8, 2.7).rotation.z = Math.PI;
+    shape(dish, round, '#8097a9', 0, 2.03, 0, 2.75, 0.12, 2.75);
+    block(dish, cream, 0, 2.8, 0, 0.14, 1.6, 0.14);
+    shape(dish, rock, gold, 0, 3.65, 0, 0.31, 0.3, 0.31);
+    for (let i = 0; i < 5; i++) {
+      block(scene, '#536878', 2.4 + i * 0.7, 0.54, 3.2, 0.6, 1.05, 1);
+      block(scene, '#92ded0', 2.4 + i * 0.7, 0.68, 3.73, 0.32, 0.11, 0.08);
+    }
+  } else if (theme === 'comic' || theme === 'spooky') {
+    const spooky = theme === 'spooky';
+    block(scene, spooky ? '#69617c' : '#df9f70', 0, 1.5, 0, 3.8, 3, 3.1);
+    for (const side of [-1, 1])
+      block(scene, spooky ? '#474259' : '#cc5554', side * 1.02, 3.45, 0, 2.65, 0.32, 3.65).rotation.z =
+        -side * 0.43;
+    block(scene, dark, 0, 1, 1.62, 0.85, 2, 0.1);
+    for (const x of [-1.25, 1.25]) {
+      block(scene, dark, x, 1.8, 1.59, 0.78, 1.02, 0.08);
+      block(scene, spooky ? '#dca876' : '#9adee8', x, 1.8, 1.65, 0.58, 0.82, 0.05);
+    }
+    if (spooky) {
+      for (let i = 0; i < 8; i++) {
+        const x = -2 + i * 0.63;
+        block(scene, '#554861', x, 0.55, 2.75, 0.18, 1.45, 0.16).rotation.z = Math.sin(i) * 0.16;
+      }
+    } else {
+      for (let i = 0; i < 7; i++)
+        block(scene, i % 2 ? cream : '#e65462', -1.6 + i * 0.54, 2.45, 2.05, 0.55, 0.13, 1.2).rotation.x =
+          0.18;
+    }
+  } else if (theme === 'kitchen') {
+    // A mouse-sized campsite in a tipped matchbox.
+    block(scene, '#a6463b', 0, 2, -1.3, 5, 4, 0.28);
+    block(scene, '#ce8862', 0, 4, 0.1, 5, 0.24, 3);
+    for (const side of [-1, 1]) block(scene, '#deb67e', side * 2.35, 2, 0.1, 0.3, 4, 3);
+    for (let i = 0; i < 7; i++) {
+      const x = -1.85 + i * 0.53;
+      block(scene, cream, x, 0.16, 2, 0.2, 0.2, 3.2);
+      shape(scene, rock, '#a4524c', x, 0.17, 3.6, 0.22, 0.21, 0.33);
+    }
+    shape(scene, ball, '#8e8990', 0, 0.72, 0.4, 1.05, 0.68, 0.58);
+    shape(scene, ball, '#9b9090', 0.87, 0.86, 0.54, 0.56, 0.45, 0.44);
+    for (const side of [-1, 1])
+      shape(scene, ball, '#d7a09b', 0.72, 1.29, 0.54 + side * 0.28, 0.23, 0.26, 0.13);
+    shape(scene, ball, dark, 1.17, 0.98, 0.85, 0.07, 0.07, 0.07);
+  } else {
+    const stone = theme === 'castle' ? '#9b8a8d' : '#d6a56d';
+    for (let i = 0; i < 4; i++) {
+      const z = -5 + i * 3;
+      block(scene, stone, 0, 1.8, z, 1.45, 3.6, 0.88);
+      block(scene, cream, 0, 3.83, z, 1.65, 0.42, 1.25);
+      block(scene, stone, 0, 4.32, z, 1.5, 0.68, 3.05);
+    }
+    for (const s of [-1, 1]) block(scene, stone, s * 0.65, 4.75, -0.5, 0.18, 0.32, 12);
+    block(scene, '#74b9b8', 0, 4.65, -0.5, 1.1, 0.08, 12);
+  }
   function palm(x, z, size) {
     const tree = group(g, x, 0, z, size);
     for (let i = 0; i < 8; i++)

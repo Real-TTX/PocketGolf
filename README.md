@@ -20,18 +20,19 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 
 ## Kurse und Kugeln
 
-| Spielwelt | Auf der Bahn |
+| Spielwelt | So spielt sich der Kurs |
 |---|---|
-| Korsarenkai | Segelschiff, Leuchtturm, Möwen und Hafenstege |
-| Mondstation Selene | Forschungsstation, Solarpaneele, Satellit und Krater |
-| Oase der Winde | Basar, Palmen und Pyramiden hinter den Dünen |
-| Comic-Kiez | Bunte Vorstadthäuser, gestreifte Baustellenbaken und enge Hinterhofkurven |
-| Alpengrün | Low-Poly-Berge, Baumstämme und Felsengassen |
-| Zinnenburg | Fallgatter, Türme und gemauerte Hindernisse |
-| Spukmoor | Grabsteine, Irrlichter und verwinkelte Mauern |
-| Krümelküche | Riesige Tasse, Keksstapel und Käse auf einer Küchenarbeitsplatte |
+| Korsarenkai | Schmale Holzstege übers Hafenbecken, eine quer treibende Boje und eine Hafenschleuse. |
+| Mondstation Selene | Weniger Schwerkraft verlängert Sprünge. Staubfelder bremsen vor der nächsten Kurve. |
+| Oase der Winde | Sand kostet Schwung. Am Dünenkamm führen zwei Wege um das Hindernis. |
+| Comic-Kiez | Enge Zickzackkurven für Bandenschläge und türkisfarbene Felder, die der Kugel Schub geben. |
+| Alpengrün | Steile Anstiege und schnelle Abfahrten. Auf Eis rollt die Kugel besonders weit. |
+| Zinnenburg | Unter dem Fallgatter zählt das Timing. Im Zwinger führen die Wege wieder auf einer schmalen Brücke zusammen. |
+| Spukmoor | Das feuchte Grün rollt schnell, Moos bremst. Auf den Stegen schwingen Hindernisse durch die Schlaglinie. |
+| Krümelküche | Zwischen riesigen Küchenutensilien geht es über Rampen, unter Regalen hindurch und an einem beweglichen Nudelholz vorbei. |
 
-Zehn der 24 Bahnen haben Sprungrampen. Unter **Meine Kugel** stehen Clubweiß, Komet, Feuerball, Neon, Sternchen und Achter zur Auswahl. Die Wahl bleibt im Browser gespeichert und ist für die Mitspieler sichtbar.
+Alle 24 Bahnen haben ein bewegliches Hindernis. Zehn Bahnen haben zusätzlich eine Sprungrampe.
+Unter **Meine Kugel** stehen Clubweiß, Komet, Feuerball, Neon, Sternchen und Achter zur Auswahl. Die Wahl bleibt im Browser gespeichert und ist für die Mitspieler sichtbar.
 
 ## Administration
 

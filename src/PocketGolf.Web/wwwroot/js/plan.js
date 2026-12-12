@@ -1,3 +1,4 @@
+import { hazardPose } from './track.js';
 // Readable overhead view for browsers without accelerated WebGL.
 import { looks } from './world.js';
 import { skins } from './course.js';
@@ -35,10 +36,38 @@ export class PlanView {
     ctx.translate(cx, cz);
     ctx.scale(t, t);
     ctx.fillStyle = p.grass;
-    ctx.fillRect(-lane.width / 2, -lane.length / 2, lane.width, lane.length);
+    const sections = lane.track.sections;
+    ctx.beginPath();
+    sections.forEach((s, i) => (i ? ctx.lineTo(s.x - s.half, s.z) : ctx.moveTo(s.x - s.half, s.z)));
+    for (const s of [...sections].reverse()) ctx.lineTo(s.x + s.half, s.z);
+    ctx.closePath();
+    ctx.fill();
     ctx.strokeStyle = p.rail;
     ctx.lineWidth = 0.25;
-    ctx.strokeRect(-lane.width / 2, -lane.length / 2, lane.width, lane.length);
+    ctx.stroke();
+    const span = lane.track.span,
+      a = sections[span.first],
+      b = sections[span.last];
+    ctx.fillStyle = span.kind === 'bridge' ? '#b9975c' : span.kind === 'tunnel' ? '#586e76' : '#a4b67f';
+    ctx.beginPath();
+    ctx.moveTo(a.x - a.half, a.z);
+    ctx.lineTo(a.x + a.half, a.z);
+    ctx.lineTo(b.x + b.half, b.z);
+    ctx.lineTo(b.x - b.half, b.z);
+    ctx.closePath();
+    ctx.fill();
+    const m = lane.track.mover,
+      pose = hazardPose(m, this.state.trackTime || 0);
+    ctx.save();
+    ctx.translate(pose.x, m.z);
+    ctx.rotate(pose.angle);
+    ctx.fillStyle = p.accent;
+    ctx.globalAlpha = pose.bottom > 0.62 ? 0.4 : 1;
+    ctx.fillRect(-pose.half, -0.24, 2 * pose.half, 0.48);
+    ctx.restore();
+    const lie = lane.track.lie;
+    ctx.fillStyle = lie.kind === 'ice' ? '#ace4ec' : lie.kind === 'sand' ? '#eac58b' : '#6caa91';
+    ctx.fillRect(lie.x - lie.width / 2, lie.z - lie.depth / 2, lie.width, lie.depth);
     const circle = (x, z, r, color) => {
       ctx.beginPath();
       ctx.arc(x, z, r, 0, Math.PI * 2);

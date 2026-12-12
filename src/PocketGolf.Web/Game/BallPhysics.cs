@@ -26,11 +26,10 @@ internal static class BallPhysics
     internal const float Radius = .31f;
     internal const float Friction = 4.5f;
     internal const float MaxSpeed = 23f;
-    private const float Gravity = 12f;
     private const float RailBounce = .77f;
     private const float BallBounce = .89f;
 
-    internal static void Step(Hole hole, List<Golfer> players, float dt)
+    internal static void Step(Hole hole, List<Golfer> players, float dt, float time = 0)
     {
         foreach (var ball in players)
         {
@@ -52,10 +51,12 @@ internal static class BallPhysics
         foreach (var ball in players)
         {
             if (ball.Holed) continue;
-            ClampToRails(hole, ball);
+            Track.Rails(hole, ball);
             foreach (var obstacle in hole.Obstacles)
-                BounceObstacle(ball, obstacle);
+                BounceObstacle(hole, ball, obstacle);
             BlockRampSides(hole, ball);
+            Track.MovingBarrier(hole, ball, time);
+            Track.Rails(hole, ball);
             Capture(hole, ball);
         }
     }
@@ -65,35 +66,41 @@ internal static class BallPhysics
         var oldHeight = ball.Height;
         var oldPosition = ball.Position;
         var leftRamp = RampAt(hole, oldPosition);
+        if (!ball.Airborne) { var grade = Track.Slope(hole, oldPosition.Y); ball.Velocity.Y -= hole.Track.Gravity * grade / (1 + grade * grade) * dt; }
         if (!ball.Airborne && leftRamp != null)
         {
             var slope = leftRamp.Height / leftRamp.Depth;
-            ball.Velocity.Y += Gravity * slope / (1 + slope * slope) * dt;
+            ball.Velocity.Y += hole.Track.Gravity * slope / (1 + slope * slope) * dt;
         }
+        var lie = hole.Track.Lie;
+        var onPatch = Math.Abs(oldPosition.X - lie.X) < lie.Width / 2 && Math.Abs(oldPosition.Y - lie.Z) < lie.Depth / 2;
+        var drag = onPatch ? lie.Drag : hole.Track.Drag;
+        if (!ball.Airborne && onPatch && lie.Kind == "boost") ball.Velocity.Y -= 4.5f * dt;
         var speed = ball.Velocity.Length();
         if (speed > 0)
         {
-            var nextSpeed = ball.Airborne ? speed : Math.Max(0, speed - Friction * dt);
+            var nextSpeed = ball.Airborne ? speed : Math.Max(0, speed - drag * dt);
             var direction = ball.Velocity / speed;
             ball.Position += direction * ((speed + nextSpeed) * .5f * dt);
             ball.Velocity = nextSpeed < .05f ? Vector2.Zero : direction * nextSpeed;
         }
-        ClampToRails(hole, ball);
+        Track.Rails(hole, ball);
 
         var nextRamp = RampAt(hole, ball.Position);
         // A roll can climb a continuous incline over this step. The tall end and sides
         // of a wedge remain solid when approached from below.
         var climb = nextRamp == null ? 0 : Math.Max(0, oldPosition.Y - ball.Position.Y) * nextRamp.Height / nextRamp.Depth;
-        var support = SupportHeight(hole, ball.Position, oldHeight + climb + .012f);
-        if (!ball.Airborne && oldHeight > support + .012f && (leftRamp == null || leftRamp != nextRamp))
+        var surfaceChange = Track.Floor(hole, ball.Position.Y) - Track.Floor(hole, oldPosition.Y);
+        var support = SupportHeight(hole, ball.Position, oldHeight + Math.Max(0, surfaceChange) + climb + .012f);
+        if (!ball.Airborne && oldHeight + surfaceChange > support + .012f && (leftRamp == null || leftRamp != nextRamp))
         {
             ball.Airborne = true;
             ball.VerticalSpeed = leftRamp == null ? 0 : -ball.Velocity.Y * leftRamp.Height / leftRamp.Depth;
         }
         if (ball.Airborne)
         {
-            ball.Height += ball.VerticalSpeed * dt - .5f * Gravity * dt * dt;
-            ball.VerticalSpeed -= Gravity * dt;
+            ball.Height += ball.VerticalSpeed * dt - .5f * hole.Track.Gravity * dt * dt;
+            ball.VerticalSpeed -= hole.Track.Gravity * dt;
             if (ball.Height <= support && ball.VerticalSpeed <= 0)
             {
                 ball.Height = support;
@@ -104,9 +111,24 @@ internal static class BallPhysics
         }
         else
             ball.Height = support;
+        var span = hole.Track.Span;
+        if (span.Kind == "tunnel")
+        {
+            var entry = hole.Track.Sections[span.First]; var exit = hole.Track.Sections[span.Last];
+            var ceiling = entry.Y + 2f;
+            if (ball.Position.Y <= entry.Z && ball.Position.Y >= exit.Z && ball.Height + Radius * 2 > ceiling)
+            {
+                if (oldPosition.Y > entry.Z || oldPosition.Y < exit.Z)
+                {
+                    ball.Position.Y = oldPosition.Y;
+                    Reflect(ball, new(0, oldPosition.Y > entry.Z ? 1 : -1));
+                }
+                else { ball.Height = Math.Min(ball.Height, ceiling - 2 * Radius); ball.VerticalSpeed = -Math.Abs(ball.VerticalSpeed) * .6f; }
+            }
+        }
 
         foreach (var obstacle in hole.Obstacles)
-            BounceObstacle(ball, obstacle);
+            BounceObstacle(hole, ball, obstacle);
         BlockRampSides(hole, ball);
     }
 
@@ -124,15 +146,17 @@ internal static class BallPhysics
     {
         var ramp = RampAt(hole, pos);
         var rampY = ramp == null ? 0 : RampHeight(ramp, pos.Y);
-        var support = rampY <= ceiling ? rampY : 0;
+        var floor = Track.Floor(hole, pos.Y);
+        var support = floor + rampY <= ceiling ? floor + rampY : floor;
         foreach (var obstacle in hole.Obstacles)
         {
-            if (obstacle.Height > ceiling || obstacle.Height <= support) continue;
+            var top = Track.Floor(hole, obstacle.Z) + obstacle.Height;
+            if (top > ceiling || top <= support) continue;
             var offset = pos - new Vector2(obstacle.X, obstacle.Z);
             var onTop = obstacle.Kind == "post"
                 ? offset.LengthSquared() <= obstacle.Width * obstacle.Width * .25f
                 : Math.Abs(offset.X) <= obstacle.Width / 2 && Math.Abs(offset.Y) <= obstacle.Depth / 2;
-            if (onTop) support = obstacle.Height;
+            if (onTop) support = top;
         }
         return support;
     }
@@ -141,7 +165,7 @@ internal static class BallPhysics
     {
         foreach (var ramp in hole.Ramps)
         {
-            if (ball.Height >= RampHeight(ramp, ball.Position.Y) - .015f) continue;
+            if (ball.Height >= Track.Floor(hole, ball.Position.Y) + RampHeight(ramp, ball.Position.Y) - .015f) continue;
             BounceBox(ball, new(ramp.X, ramp.Z), new(ramp.Width * .5f, ramp.Depth * .5f));
         }
     }
@@ -149,7 +173,7 @@ internal static class BallPhysics
     private static void Capture(Hole hole, Golfer ball)
     {
         var cup = new Vector2(hole.Cup.X, hole.Cup.Z);
-        if (ball.Airborne || ball.Height > .02f ||
+        if (ball.Airborne || ball.Height > Track.Floor(hole, ball.Position.Y) + .02f ||
             Vector2.DistanceSquared(cup, ball.Position) > hole.CupRadius * hole.CupRadius ||
             ball.Velocity.LengthSquared() > 5 * 5) return;
         ball.Position = cup;
@@ -157,20 +181,9 @@ internal static class BallPhysics
         ball.Holed = true;
     }
 
-    private static void ClampToRails(Hole hole, Golfer ball)
+    private static void BounceObstacle(Hole hole, Golfer ball, Obstacle obstacle)
     {
-        var extent = new Vector2(hole.Width / 2 - Radius, hole.Length / 2 - Radius);
-        var safe = Vector2.Clamp(ball.Position, -extent, extent);
-        if (safe.X != ball.Position.X)
-            Reflect(ball, new Vector2(Math.Sign(safe.X - ball.Position.X), 0));
-        if (safe.Y != ball.Position.Y)
-            Reflect(ball, new Vector2(0, Math.Sign(safe.Y - ball.Position.Y)));
-        ball.Position = safe;
-    }
-
-    private static void BounceObstacle(Golfer ball, Obstacle obstacle)
-    {
-        if (ball.Height >= obstacle.Height - .012f) return;
+        if (ball.Height >= Track.Floor(hole, obstacle.Z) + obstacle.Height - .012f) return;
         var center = new Vector2(obstacle.X, obstacle.Z);
         var delta = ball.Position - center;
         if (obstacle.Kind == "post")
@@ -213,7 +226,7 @@ internal static class BallPhysics
         Reflect(ball, outward);
     }
 
-    private static void Reflect(Golfer ball, Vector2 normal)
+    internal static void Reflect(Golfer ball, Vector2 normal)
     {
         var towardWall = Vector2.Dot(ball.Velocity, normal);
         if (towardWall < 0)

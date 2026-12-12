@@ -476,10 +476,12 @@ function accept(s, initial = false) {
       sceneKey = key;
       view.setCourse(theme, s.hole);
       const p = golfer() || s.hole.tee;
-      angle = Math.atan2(s.hole.cup.z - p.z, s.hole.cup.x - p.x);
+      const next = s.hole.track.sections.find((section) => section.z < p.z - 1.5) || s.hole.cup;
+      angle = Math.atan2(next.z - p.z, next.x - p.x);
       cancelCharge();
       $('holeNo').textContent = 'Bahn ' + (s.holeIndex + 1) + ' / ' + s.holeCount + ' · Par ' + s.hole.par;
       $('holeName').textContent = s.hole.name;
+      if (s.holeIndex === 0) toast(s.hole.track.tip);
     }
     view.frame(s, mine(), angle, canShoot());
     updateHud();

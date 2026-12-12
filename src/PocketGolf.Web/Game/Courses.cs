@@ -6,6 +6,7 @@ public sealed record Ramp(float X, float Z, float Width, float Depth, float Heig
 public sealed record Hole(string Name, int Par, float Width, float Length, GroundPoint Tee,
     GroundPoint Cup, float CupRadius, IReadOnlyList<Obstacle> Obstacles)
 {
+    public Layout Track { get; init; } = null!;
     public IReadOnlyList<Ramp> Ramps { get; init; } = Array.Empty<Ramp>();
 }
 public sealed record Course(string Id, string Name, string Theme, IReadOnlyList<Hole> Holes);
@@ -88,7 +89,7 @@ public static class Courses
         All.FirstOrDefault(c => c.Id == id) ?? throw new InvalidOperationException("Unbekannter Kurs.");
 
     private static Course World(string id, string name, params Hole[] holes) =>
-        new(id, name, id, Array.AsReadOnly(holes));
+        new(id, name, id, Array.AsReadOnly(holes.Select((hole, index) => Track.Build(id, index, hole)).ToArray()));
 
     private static Hole Lane(string name, int par, float width, float length, GroundPoint tee,
         GroundPoint cup, params Obstacle[] obstacles) =>
