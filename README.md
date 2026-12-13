@@ -18,7 +18,13 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 
 **Steuerung.** Auf der Bahn waagerecht ziehen, die Pfeiltasten drücken oder die Pfeile neben dem Schlagknopf antippen. Leertaste oder Schlagknopf halten und zum Schlagen loslassen. Über **Übersicht** lässt sich die Bahn von oben betrachten.
 
-Beim Aufladen holt der Putter aus. Der Ring um die Kugel zeigt die Stärke, die gestrichelte Linie die Richtung. Namensschilder der Mitspieler blenden sich dabei aus. Über das Lautsprechersymbol kannst du die Spielgeräusche ausschalten. Der Browser merkt sich die Einstellung.
+Beim Aufladen holt der Putter aus. Der Ring um die Kugel zeigt die Stärke, die gestrichelte Linie die Richtung. Mit **Esc** kannst du das Aufladen abbrechen. Namensschilder der Mitspieler blenden sich beim Zielen mit aufgeladenem Schläger aus. Über das Lautsprechersymbol kannst du die Spielgeräusche ausschalten. Der Browser merkt sich die Einstellung.
+
+### Lupfer und Bandenschläge
+
+- Drücke vor dem Aufladen **J** oder tippe auf **Lupfer**. Die Auswahl gilt für einen Schlag. Beim Aufladen zeigt der hellblaue Bogen die freie Flugbahn. Auf dem Mond fliegst du länger. Landest du außerhalb der Bahn, kehrst du zur letzten Schlagposition zurück. Der Versuch zählt als ein Schlag.
+- Spiele flach gegen die Bande, um die Ecke zu kommen. Kräftige Treffer federn stärker zurück. Die gelbe Verlängerung der Ziellinie zeigt die ungefähre Richtung nach dem ersten Bandenkontakt oder die Stoßrichtung einer ruhenden Mitspielerkugel. Gefälle, bewegliche Hindernisse und weitere Kontakte können das Ergebnis verändern.
+- Ein voller Treffer gibt fast den ganzen Schwung an die andere Kugel weiter. Streifst du sie seitlich, laufen die Kugeln in unterschiedliche Richtungen. Auch in der Luft können sie zusammenstoßen. Ein Treffer kostet den getroffenen Spieler keinen Schlag.
 
 ## Kurse und Kugeln
 

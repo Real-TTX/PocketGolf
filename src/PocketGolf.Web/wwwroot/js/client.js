@@ -63,6 +63,7 @@ let catalog,
 let view,
   sceneKey = '',
   angle = -Math.PI / 2,
+  chip = false,
   charging = null,
   chargePointer = null,
   turnDir = 0,
@@ -138,9 +139,11 @@ function help() {
   const list = elem('ol', null, 'instruction');
   for (const sentence of [
     'Ziehe auf der Bahn nach links oder rechts, um zu zielen. Alternativ nutzt du die Pfeiltasten oder die beiden Pfeile am Schlagknopf.',
-    'Halte die Leertaste oder „Schlag aufladen“ gedrückt. Lass los, um mit der angezeigten Stärke zu schlagen.',
+    'Für einen Sprung über ein Hindernis tippe vor dem Aufladen auf „Lupfer“ oder drücke J. Die Auswahl gilt für einen Schlag. Ein zweiter Tipp schaltet zurück zum Putt.',
+    'Halte die Leertaste oder den Schlagknopf gedrückt. Lass los, um mit der angezeigten Stärke zu schlagen. Mit Esc brichst du das Aufladen ab.',
     'Im Duell gewinnt, wer die meisten Bahnen für sich entscheidet. In den anderen Modi zählen die wenigsten Schläge über den gesamten Kurs.',
-    'Kugeln können einander wegstoßen. Nach zwölf Schlägen ist die Bahn für diese Kugel beendet.',
+    'Die gelbe Linie zeigt den ungefähren Abpraller an der Bande oder die Stoßrichtung einer ruhenden Kugel. Triff sie mittig für einen kräftigen Stoß.',
+    'Landest du im Aus, geht es vom letzten Schlagort weiter. Der Versuch zählt. Nach zwölf Schlägen endet die Bahn für deine Kugel.',
   ])
     list.append(elem('li', sentence));
   const tips =
@@ -483,6 +486,15 @@ function accept(s, initial = false) {
   state = s;
   audio.frame(s, mine());
   const current = golfer();
+  if (
+    !initial &&
+    previous &&
+    current?.impact?.kind === 'reset' &&
+    current.impact.seq !== previous.impact?.seq
+  ) {
+    cancelCharge();
+    toast('Über die Bande gesprungen! Deine Kugel wurde zurückgesetzt.');
+  }
   if (previous && !previous.holed && current?.holed && !current.capped) scoreMoment(current, s.hole.par);
   remember(sessionStorage, cacheKey, s.code);
   const c = courseFor(s.courseId),
@@ -647,7 +659,7 @@ $('gameMenu').onclick = () => {
   showDialog('Spielmenü', [instruction, kit, exit]);
 };
 function moving(p) {
-  return Math.hypot(p.vx, p.vz) > 0.0001 || Math.abs(p.vy || 0) > 0.0001;
+  return p.airborne || Math.hypot(p.vx, p.vz) > 0.0001 || Math.abs(p.vy || 0) > 0.0001;
 }
 function canShoot() {
   const p = golfer();
@@ -679,25 +691,41 @@ function updateHud() {
   $('strokes').textContent = (p?.strokes || 0) + ' ' + (p?.strokes === 1 ? 'Schlag' : 'Schläge');
   $('shoot').disabled = !canShoot();
   if ($('shoot').disabled) cancelCharge();
+  else $('chip').disabled = charging !== null;
 }
+function setChip(enabled) {
+  chip = enabled;
+  $('chip').setAttribute('aria-pressed', String(chip));
+  const label = chip ? 'Lupfer aufladen' : 'Schlag aufladen';
+  $('shootText').textContent = label;
+  $('shoot').setAttribute('aria-label', label);
+}
+function toggleChip() {
+  if (charging !== null || !canShoot() || $('dialog').open) return;
+  setChip(!chip);
+}
+$('chip').onclick = toggleChip;
 function cancelCharge() {
   charging = null;
   chargePointer = null;
   audio.charge(0);
   $('shoot').classList.remove('charging');
   $('powerBar').style.width = '0%';
-  $('shootText').textContent = 'Schlag aufladen';
+  setChip(false);
+  $('chip').disabled = !canShoot();
 }
 function startCharge() {
   if (charging != null || !canShoot() || $('dialog').open) return;
   charging = performance.now();
   $('shoot').classList.add('charging');
+  $('chip').disabled = true;
   $('notice').hidden = true;
 }
 const power = () => Math.min(1, 0.035 + Math.max(0, performance.now() - charging) / 1400);
 function fire() {
   if (charging == null) return;
   const strength = power();
+  const method = chip ? 'Chip' : 'Shoot';
   cancelCharge();
   if (!canShoot()) return;
   view.strike?.();
@@ -705,7 +733,7 @@ function fire() {
   updateHud();
   once('shoot', async () => {
     try {
-      accept(await hub.invoke('Shoot', angle, strength));
+      accept(await hub.invoke(method, angle, strength));
     } finally {
       shotPending = false;
       updateHud();
@@ -714,7 +742,7 @@ function fire() {
 }
 const shot = $('shoot');
 shot.onpointerdown = (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || charging !== null) return;
   e.preventDefault();
   startCharge();
   if (charging !== null) {
@@ -725,9 +753,8 @@ shot.onpointerdown = (e) => {
 shot.onpointerup = (e) => {
   if (e.pointerId === chargePointer) fire();
 };
-shot.onpointercancel = cancelCharge;
-shot.onlostpointercapture = () => {
-  if (chargePointer != null) cancelCharge();
+shot.onpointercancel = shot.onlostpointercapture = (e) => {
+  if (chargePointer === e.pointerId) cancelCharge();
 };
 function tick(now) {
   if (state?.phase === 'finished' && resultAt) {
@@ -747,6 +774,7 @@ function tick(now) {
   lastTick = now;
   angle += dt * turnDir * 1.35;
   view.angle = angle;
+  view.chip = chip;
   view.charge = charging == null ? 0 : power();
   view.enabled = canShoot();
   if (charging != null) audio.charge(view.charge);
@@ -754,7 +782,7 @@ function tick(now) {
   if (charging != null) {
     const pct = Math.round(power() * 100);
     $('powerBar').style.width = pct + '%';
-    $('shootText').textContent = pct + ' %';
+    $('shootText').textContent = (chip ? 'Lupfer · ' : '') + pct + ' %';
   }
   animation = requestAnimationFrame(tick);
 }
@@ -796,6 +824,11 @@ $('cam').onclick = () => {
 };
 window.addEventListener('keydown', (e) => {
   if (state?.phase !== 'playing' || $('dialog').open || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'KeyJ') {
+    e.preventDefault();
+    if (!e.repeat) toggleChip();
+  }
+  if (e.key === 'Escape' && (chip || charging !== null)) cancelCharge();
   if (e.code === 'Space') {
     e.preventDefault();
     if (!e.repeat) startCharge();
@@ -806,9 +839,10 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space' && charging != null && chargePointer === null) {
+  // Even after cancelling, consume the release so it cannot click a focused HUD button.
+  if (e.code === 'Space' && state?.phase === 'playing' && !$('dialog').open) {
     e.preventDefault();
-    fire();
+    if (charging !== null && chargePointer === null) fire();
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') turnDir = 0;
 });

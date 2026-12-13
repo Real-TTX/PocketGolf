@@ -3,6 +3,7 @@ namespace PocketGolf.Web.Game;
 public readonly record struct GroundPoint(float X, float Z);
 public sealed record Obstacle(string Kind, float X, float Z, float Width, float Depth, float Height);
 public sealed record Ramp(float X, float Z, float Width, float Depth, float Height);
+public sealed record ChipProfile(float Speed, float Lift);
 public sealed record Hole(string Name, int Par, float Width, float Length, GroundPoint Tee,
     GroundPoint Cup, float CupRadius, IReadOnlyList<Obstacle> Obstacles)
 {
@@ -10,6 +11,10 @@ public sealed record Hole(string Name, int Par, float Width, float Length, Groun
     public Shortcut? Shortcut { get; init; }
     public Finale? Finale { get; init; }
     public Layout Track { get; init; } = null!;
+    // Shared with the aim guide. Low gravity extends the arc on the moon.
+    public ChipProfile Chip => Track.Gravity < 8 ? MoonChip : StandardChip;
+    private static readonly ChipProfile MoonChip = new(10.4f, 5.3f);
+    private static readonly ChipProfile StandardChip = new(10.8f, 7f);
     public IReadOnlyList<Ramp> Ramps { get; init; } = Array.Empty<Ramp>();
 }
 public sealed record Course(string Id, string Name, string Theme, IReadOnlyList<Hole> Holes);

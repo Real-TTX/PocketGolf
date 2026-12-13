@@ -61,8 +61,7 @@ internal static class TrickPhysics
             switch (p.Kind)
             {
                 case "hop":
-                    b.Airborne = true;
-                    b.VerticalSpeed = p.Strength;
+                    BallPhysics.Launch(b, p.Strength);
                     return;
                 case "kick":
                     b.Velocity += Heading(p.Angle) * p.Strength;
@@ -124,9 +123,7 @@ internal static class TrickPhysics
             var normal = offset.LengthSquared() > .000001f ? Vector2.Normalize(offset) : Vector2.UnitX;
             b.Position = center + normal * gap;
             if (b.Velocity == Vector2.Zero) continue;
-            float toward = Vector2.Dot(b.Velocity - surfaceVelocity, normal);
-            if (toward < 0)
-                b.Velocity -= (p.Skin is "bell" or "tire" ? 2.18f : 1.77f) * toward * normal;
+            BallPhysics.Reflect(b, normal, surfaceVelocity, p.Skin is "bell" or "tire" ? 1.18f : null);
         }
     }
 

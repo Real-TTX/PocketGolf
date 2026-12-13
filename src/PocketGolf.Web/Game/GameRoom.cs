@@ -2,9 +2,11 @@ using System.Numerics;
 
 namespace PocketGolf.Web.Game;
 
+public sealed record BallImpact(int Seq, string Kind, float Strength, float X, float Y, float Z, float Time);
+
 public sealed record PlayerSnapshot(string Id, string Name, string Skin, bool IsBot, float X, float Z,
     float Vx, float Vz, int Strokes, int Total, bool Holed, IReadOnlyList<int> Scores, int Wins, bool Capped,
-    float Y, float Vy, bool Phased);
+    float Y, float Vy, bool Phased, bool Airborne, BallImpact? Impact);
 
 public sealed record RoomSnapshot(string Code, string CourseId, string Mode, string Phase, string? HostId,
     string? ActivePlayerId, int HoleIndex, int HoleCount, Hole Hole, int MaxPlayers,
@@ -128,7 +130,7 @@ public sealed class GameRoom
         }
     }
 
-    public RoomSnapshot Shoot(string playerId, double angle, double power)
+    public RoomSnapshot Shoot(string playerId, double angle, double power, bool chip = false)
     {
         lock (_gate)
         {
@@ -141,7 +143,9 @@ public sealed class GameRoom
                 throw new InvalidOperationException("Ein anderer Spieler ist am Zug.");
             if (!CanHit(p)) throw new InvalidOperationException("Die Kugel rollt noch.");
             var direction = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
-            Hit(p, direction * Math.Max(.15f, (float)power * BallPhysics.MaxSpeed));
+            var speed = chip ? Hole.Chip.Speed : BallPhysics.MaxSpeed;
+            Hit(p, direction * Math.Max(.15f, (float)power * speed));
+            if (chip) BallPhysics.Launch(p, Hole.Chip.Lift * (float)power);
             return Changed();
         }
     }
@@ -206,6 +210,9 @@ public sealed class GameRoom
             p.Velocity = Vector2.Zero;
             p.VerticalSpeed = 0;
             p.Airborne = false;
+            p.Impact = null;
+            p.Clock = 0;
+            p.RememberLie();
             p.RouteProgress = -1; p.PhaseSeconds = 0;
             p.Strokes = 0;
             p.Holed = p.Capped = false;
@@ -216,6 +223,8 @@ public sealed class GameRoom
 
     private void Hit(Golfer p, Vector2 velocity)
     {
+        p.RememberLie();
+        p.Clock = _trackTime;
         p.Velocity = velocity;
         p.Strokes++;
         p.BotDelay = 1.05;
@@ -331,5 +340,6 @@ public sealed class GameRoom
         Array.AsReadOnly(_players.Select(p => new PlayerSnapshot(p.Id, p.Name, p.Skin, p.IsBot,
             p.Position.X, p.Position.Y, p.Velocity.X, p.Velocity.Y, p.Strokes,
             p.Scores.Sum() + (_holeScored ? 0 : p.Strokes), p.Holed,
-            Array.AsReadOnly(p.Scores.ToArray()), p.Wins, p.Capped, p.Height, p.VerticalSpeed, p.PhaseSeconds > 0)).ToArray()), _winnerIds, _revision, _trackTime);
+            Array.AsReadOnly(p.Scores.ToArray()), p.Wins, p.Capped, p.Height, p.VerticalSpeed, p.PhaseSeconds > 0,
+            p.Airborne, p.Impact)).ToArray()), _winnerIds, _revision, _trackTime);
 }

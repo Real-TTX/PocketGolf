@@ -29,6 +29,7 @@ internal static class Track
 
     internal static void Rails(Hole h, Golfer ball)
     {
+        if (BallPhysics.AboveRail(h, ball)) return;
         var z = Math.Clamp(ball.Position.Y, -h.Length / 2 + BallPhysics.Radius, h.Length / 2 - BallPhysics.Radius);
         if (z != ball.Position.Y) { BallPhysics.Reflect(ball, new(0, Math.Sign(z - ball.Position.Y))); ball.Position.Y = z; }
         var s = h.Track.Sections;
@@ -68,6 +69,6 @@ internal static class Track
         if (delta.LengthSquared() >= r * r) return;
         var normal = delta.LengthSquared() > .000001f ? Vector2.Normalize(delta) : new Vector2(-axis.Y, axis.X);
         velocity += omega * new Vector2(-arm.Y, arm.X); ball.Position = center + arm + normal * r;
-        float hit = Vector2.Dot(ball.Velocity - velocity, normal); if (hit < 0) ball.Velocity -= 1.65f * hit * normal;
+        BallPhysics.Reflect(ball, normal, velocity, .76f);
     }
 }

@@ -69,7 +69,8 @@ export class PlanView {
     ctx.restore();
     const lie = lane.track.lie;
     ctx.fillStyle = lie.kind === 'ice' ? '#ace4ec' : lie.kind === 'sand' ? '#eac58b' : '#6caa91';
-    if (!lane.tricks?.length) ctx.fillRect(lie.x - lie.width / 2, lie.z - lie.depth / 2, lie.width, lie.depth);
+    if (!lane.tricks?.length)
+      ctx.fillRect(lie.x - lie.width / 2, lie.z - lie.depth / 2, lie.width, lie.depth);
     const circle = (x, z, r, color) => {
       ctx.beginPath();
       ctx.arc(x, z, r, 0, Math.PI * 2);
@@ -118,15 +119,25 @@ export class PlanView {
     for (const b of this.state.players) {
       if (b.holed) continue;
       if (b.id === this.id && this.enabled) {
-        ctx.strokeStyle = '#fff9db';
+        const chip = this.chip && lane.chip;
+        const distance = chip
+          ? (2 * chip.speed * chip.lift * (this.charge || 0.68) ** 2) / lane.track.gravity
+          : 2;
+        ctx.strokeStyle = chip ? '#9cfcff' : '#fff9db';
+        if (chip) ctx.setLineDash([0.18, 0.21]);
         ctx.lineWidth = 0.13;
         ctx.beginPath();
         ctx.moveTo(b.x, b.z);
-        ctx.lineTo(b.x + Math.cos(this.angle) * 2, b.z + Math.sin(this.angle) * 2);
+        ctx.lineTo(b.x + Math.cos(this.angle) * distance, b.z + Math.sin(this.angle) * distance);
         ctx.stroke();
+        ctx.setLineDash([]);
       }
       if (b.phased) circle(b.x, b.z, 0.49, '#b5ffc7');
-      circle(b.x, b.z, 0.34, (skins[b.skin] || skins.classic).color);
+      const size = b.airborne
+        ? 0.34 + Math.min(0.25, Math.max(0, b.y - sample(lane.track, b.z).y) * 0.075)
+        : 0.34;
+      if (b.airborne) circle(b.x + 0.12, b.z + 0.18, 0.34, '#102e3266');
+      circle(b.x, b.z, size, (skins[b.skin] || skins.classic).color);
     }
     ctx.restore();
   }

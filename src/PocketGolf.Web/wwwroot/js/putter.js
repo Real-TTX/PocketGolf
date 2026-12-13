@@ -1,5 +1,6 @@
 import * as T from '../lib/three/three.module.js';
 import { sample } from './track.js';
+import { blocked, firstContact } from './aim.js';
 import { bridgeAngle } from './shortcuts.js';
 
 const clamp = T.MathUtils.clamp;
@@ -112,10 +113,13 @@ export class Putter {
     );
     this.dashes = new T.InstancedMesh(
       new T.CapsuleGeometry(0.033, 0.098, 3, 7).rotateX(Math.PI / 2),
-      new T.MeshBasicMaterial({ color: '#fffeed', transparent: true, opacity: 0.93, depthWrite: false }),
-      24,
+      new T.MeshBasicMaterial({ transparent: true, opacity: 0.93, depthWrite: false }),
+      32,
     );
     this.dashes.frustumCulled = false;
+    this.cream = new T.Color('#fffeed');
+    this.ice = new T.Color('#bdffff');
+    this.amber = new T.Color('#ffca60');
     const arrow = new T.Shape();
     arrow.moveTo(0, -0.32);
     arrow.lineTo(0.21, 0.14);
@@ -126,7 +130,17 @@ export class Putter {
       new T.ShapeGeometry(arrow).rotateX(Math.PI / 2),
       new T.MeshBasicMaterial({ color: '#fffbd1', side: T.DoubleSide }),
     );
-    this.guide.add(this.ring, this.arc, this.dashes, this.tip);
+    this.landing = new T.Mesh(
+      new T.RingGeometry(0.39, 0.46, 56),
+      new T.MeshBasicMaterial({
+        color: '#b2ffff',
+        side: T.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      }),
+    );
+    this.guide.add(this.ring, this.arc, this.dashes, this.tip, this.landing);
     scene.add(this.root, this.guide);
     this.marker = new T.Object3D();
     this.reset();
@@ -140,6 +154,53 @@ export class Putter {
     if (!this.root.visible) return;
     this.released = now;
     this.back = this.head.position.z;
+  }
+  // Preview only the free flight. Hazards, other balls and subsequent skips still
+  // require judgement. The launch parameters come from the server's course card.
+  flight(view, pos, dx, dz, yaw, power, time) {
+    const h = view.h,
+      gravity = h.track.gravity;
+    const charge = power || 0.68;
+    const speed = h.chip.speed * charge,
+      lift = h.chip.lift * charge;
+    const flight = (2 * lift) / gravity;
+    const duration = (lift + Math.sqrt(lift * lift + 2 * gravity * Math.max(0, pos.y))) / gravity;
+    const step = Math.max(0.31 / speed, duration / 22);
+    const tilt = Math.atan2(lift, speed);
+    this.head.rotation.x += tilt * 0.46;
+    this.tip.visible = false;
+    this.dashes.material.opacity = power ? 1 : 0.73;
+    let count = 0;
+    for (let i = 1; i <= 24; i++) {
+      const t = step * i;
+      const x = pos.x + t * speed * dx,
+        z = pos.z + t * speed * dz;
+      const y = pos.y + t * (lift - 0.5 * gravity * t);
+      const section = sample(h.track, z);
+      const outside = Math.abs(x - section.x) > section.half || Math.abs(z) > h.length / 2;
+      if (outside && y < section.y + 0.354) break;
+      if (!outside && blocked(h, x, y, z)) break;
+      const ground = surface(h, x, z, y + 0.2, time);
+      if (!outside && y <= ground && (t >= flight * 0.5 || ground > pos.y)) {
+        if (i > 2) {
+          const rise = surface(h, x, z + 0.04, ground, time) - surface(h, x, z - 0.04, ground, time);
+          this.landing.position.set(x, ground + 0.06, z);
+          this.landing.rotation.x = -Math.PI / 2 - Math.atan(rise / 0.08);
+          this.landing.visible = true;
+        }
+        break;
+      }
+      if (t * speed < 0.4) continue;
+      this.marker.position.set(x, y + 0.31, z);
+      this.marker.rotation.set(Math.atan2(lift - gravity * t, speed), yaw, 0, 'YXZ');
+      this.marker.scale.setScalar(view.overhead ? 1.7 : 1.04);
+      this.marker.updateMatrix();
+      this.dashes.setColorAt(count, this.ice);
+      this.dashes.setMatrixAt(count++, this.marker.matrix);
+    }
+    this.dashes.count = count;
+    if (count) this.dashes.instanceColor.needsUpdate = true;
+    this.dashes.instanceMatrix.needsUpdate = true;
   }
   update(view, own, dt, now, time) {
     const swing = this.released != null && now - this.released < 240;
@@ -180,34 +241,45 @@ export class Putter {
       disc.scale.y = Math.sqrt(1 + slope * slope);
     }
     this.arc.geometry.setDrawRange(0, Math.floor(power * 96) * 6);
-    this.arc.material.color.set(power > 0.88 ? '#ffbf57' : '#dafa5d');
+    this.arc.material.color.set(power > 0.88 ? '#ffbf57' : view.chip ? '#9dffff' : '#dafa5d');
+    this.landing.visible = false;
+    if (view.chip && view.h.chip) return this.flight(view, pos, dx, dz, yaw, power, time);
+    this.dashes.material.opacity = 0.93;
     const step = view.overhead ? 0.56 : 0.39,
       range = 3.23 + power * 5.4;
     let lastY = pos.y,
       count = 0;
-    // End the guide at the first lip or side rail. It shows the aim, not a perfect shot prediction.
-    for (let d = 0.78; d < range; d += step) {
-      const x = pos.x + d * dx,
-        z = pos.z + d * dz;
+    const contact = firstContact(view, pos, dx, dz, range);
+    let outgoing = false;
+    const length = contact ? contact.distance + Math.min(2.5, range - contact.distance + 0.85) : range;
+    for (let d = 0.78; d < length; d += step) {
+      outgoing = !!contact && d > contact.distance;
+      const gap = outgoing ? d - contact.distance : 0;
+      if (outgoing && gap < (contact.ball ? 0.53 : 0.15)) continue;
+      const x = outgoing ? contact.x + gap * contact.dx : pos.x + d * dx,
+        z = outgoing ? contact.z + gap * contact.dz : pos.z + d * dz;
       const s = sample(view.h.track, z);
       if (Math.abs(x - s.x) > s.half - 0.27 || Math.abs(z) > view.h.length / 2 - 0.28) break;
       const y = surface(view.h, x, z, lastY, time);
-      if (Math.abs(y - lastY) > 0.68) break;
+      if (Math.abs(y - lastY) > 0.68 || blocked(view.h, x, y, z)) break;
       const a = Math.atan2(y - lastY, d === 0.78 ? d : step);
       this.marker.position.set(x, y + 0.086, z);
-      this.marker.rotation.set(a, yaw, 0, 'YXZ');
+      const heading = outgoing ? -Math.PI / 2 - Math.atan2(contact.dz, contact.dx) : yaw;
+      this.marker.rotation.set(a, heading, 0, 'YXZ');
       this.marker.scale.setScalar(view.overhead ? 1.8 : 1);
       this.marker.updateMatrix();
+      this.dashes.setColorAt(count, outgoing ? this.amber : this.cream);
       this.dashes.setMatrixAt(count++, this.marker.matrix);
       lastY = y;
     }
     this.dashes.count = Math.max(0, count - 1);
+    if (count) this.dashes.instanceColor.needsUpdate = true;
     this.dashes.instanceMatrix.needsUpdate = true;
     this.tip.visible = count > 0;
     this.tip.position.copy(this.marker.position);
     this.tip.rotation.copy(this.marker.rotation);
     this.tip.scale.copy(this.marker.scale);
-    this.tip.material.color.set(power ? '#e3ff69' : '#fffde5');
+    this.tip.material.color.set(outgoing ? '#ffca60' : power ? '#e3ff69' : '#fffde5');
   }
   dispose() {
     this.dashes.dispose();

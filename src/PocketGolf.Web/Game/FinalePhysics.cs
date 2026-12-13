@@ -25,11 +25,12 @@ internal static class FinalePhysics
                 break;
             case "orbit":
                 ball.Velocity = downhill * Math.Clamp(speed, 5, 11);
-                Launch(ball, 3.8f);
+                BallPhysics.Launch(ball, 3.8f);
                 break;
             case "bumper":
                 var normal = Vector2.Normalize(ball.Position - center);
                 ball.Velocity = Vector2.Reflect(ball.Velocity, normal) + normal * 3;
+                ball.Mark("rail", speed / 14);
                 break;
             case "vortex":
                 ball.Velocity = Vector2.Transform(ball.Velocity, Matrix3x2.CreateRotation(.95f));
@@ -41,14 +42,8 @@ internal static class FinalePhysics
                 break;
             case "toaster":
                 ball.Velocity = downhill * 8.5f;
-                Launch(ball, 7.6f);
+                BallPhysics.Launch(ball, 7.6f);
                 break;
         }
-    }
-
-    private static void Launch(Golfer ball, float verticalSpeed)
-    {
-        ball.Airborne = true;
-        ball.VerticalSpeed = verticalSpeed;
     }
 }

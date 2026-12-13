@@ -51,8 +51,7 @@ internal static class SeventhHolePhysics
                         var n = delta.LengthSquared() < .000001f ? Vector2.UnitY : Vector2.Normalize(delta);
                         b.Position = center + n * reach;
                         float vx = 3.1f * MathF.Cos(angle) * .93f * MathF.Cos(phase) * s.Rate;
-                        float hit = Vector2.Dot(b.Velocity - new Vector2(vx, 0), n);
-                        if (hit < 0) b.Velocity -= 1.7f * hit * n;
+                        BallPhysics.Reflect(b, n, new(vx, 0), .78f);
                     }
                 }
                 break;

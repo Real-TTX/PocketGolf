@@ -135,7 +135,7 @@
     <section id="game" hidden aria-label="Golfbahn" tabindex="-1">
       <canvas
         id="gameCanvas"
-        aria-label="3D-Minigolfbahn. Mit Pfeiltasten zielen, Leertaste zum Aufladen halten und loslassen."
+        aria-label="3D-Minigolfbahn. Mit Pfeiltasten zielen, J für einen Lupfer, Leertaste zum Aufladen halten und loslassen."
       ></canvas>
       <div id="holeScore" role="status" hidden></div>
       <div class="gamebar">
@@ -191,9 +191,22 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
           </button>
         </div>
-        <div class="keyhint" aria-hidden="true">
-          <span><kbd>←</kbd><kbd>→</kbd> Zielen</span>
-          <span><kbd>Leertaste</kbd> Halten</span>
+        <div class="shotoptions">
+          <button type="button" id="chip" aria-label="Lupfer" aria-pressed="false" aria-keyshortcuts="J"
+                  title="Nächster Schlag als Lupfer (J)" disabled>
+            <svg viewBox="0 0 30 24" aria-hidden="true">
+              <path d="M3 16Q13-10 27 18" stroke-dasharray="2.4 3.8" />
+              <path d="M10 21h10m-8 0v-7h6v7" />
+              <circle cx="3" cy="19" r="2.7" fill="currentColor" stroke="none" />
+              <path d="m22 17 5 2 1-5" />
+            </svg>
+            Lupfer
+            <kbd aria-hidden="true">J</kbd>
+          </button>
+          <div class="keyhint" aria-hidden="true">
+            <span><kbd>←</kbd><kbd>→</kbd> Zielen</span>
+            <span><kbd>Leertaste</kbd> Halten</span>
+          </div>
         </div>
       </div>
     </section>

@@ -1,3 +1,5 @@
+import { contacts } from './feedback.js';
+
 const preference = 'pocketgolf.sound';
 
 // Each strike combines a short, noisy contact with independently decaying resonances.
@@ -23,8 +25,21 @@ function samples(context) {
     if (i % 90 === 0) level = 0.28 + Math.random() ** 3;
     grain[i] = (Math.random() * 2 - 1) * level;
   }
+  // Filtered noise with a fast upward sweep for the air at a ramp lip.
+  const launch = context.createBuffer(1, Math.ceil(rate * 0.245), rate);
+  const wind = launch.getChannelData(0);
+  let low = 0,
+    band = 0;
+  for (let i = 0; i < wind.length; i++) {
+    const u = i / wind.length;
+    const frequency = 0.045 + 0.22 * u;
+    low += frequency * band;
+    band += frequency * (Math.random() * 2 - 1 - low - 0.43 * band);
+    wind[i] = band * Math.sin(Math.PI * Math.sqrt(u)) ** 2;
+  }
   return {
     felt,
+    launch,
     club: strike(0.2, 0.4, [
       [253, 0.48, 0.023],
       [1085, 0.35, 0.03],
@@ -37,6 +52,7 @@ function samples(context) {
       [987, 0.24, 0.011],
     ]),
     ball: strike(0.11, 0.33, [
+      [379, 0.31, 0.024],
       [852, 0.4, 0.018],
       [1817, 0.34, 0.013],
       [3625, 0.27, 0.011],
@@ -175,6 +191,39 @@ export function createAudio() {
     phrase.forEach((pitch, i) => play('chime', 0.16, pitch, 0.145 + i * 0.105));
   }
 
+  function contact(hit, player, snapshot, local) {
+    const power = hit.strength;
+    const distance = Math.hypot(hit.x - player.x, hit.y - player.y, hit.z - player.z);
+    const volume = local ? 1 : 0.47 / (1 + distance * 0.13);
+    const delay = Math.max(0, hit.delay - (context.baseLatency || 0.015));
+    const pitch = 0.96 + Math.random() * 0.08;
+    switch (hit.kind) {
+      case 'ball':
+        play('ball', volume * (0.16 + 0.46 * power), pitch * (1.09 - 0.18 * power), delay);
+        break;
+      case 'rail':
+        play('rail', volume * (0.11 + 0.42 * power), pitch * (1.15 - 0.27 * power), delay);
+        break;
+      case 'launch':
+        play('launch', volume * (0.12 + 0.32 * power), 0.83 + 0.38 * power, delay);
+        break;
+      case 'land': {
+        const surface = rollSurface(snapshot.hole, hit, snapshot.trackTime);
+        const sample = surface === 'wood' ? 'rail' : surface === 'ice' ? 'ball' : 'land';
+        play(
+          sample,
+          volume * (0.08 + 0.48 * power) * (surface === 'sand' ? 0.66 : 1),
+          pitch * (1.17 - 0.33 * power),
+          delay,
+        );
+        break;
+      }
+      case 'reset':
+        if (local) play('chime', 0.13, 0.61, delay);
+        break;
+    }
+  }
+
   function frame(snapshot, localId) {
     const prior = previous;
     if (prior?.code === snapshot.code && snapshot.revision <= prior.revision) return;
@@ -187,13 +236,16 @@ export function createAudio() {
     if (player.holed || speed < 0.1) {
       if (rollGain.gain.value > 0) rolling(0);
     } else {
-      rolling(speed, player.vy ? 'air' : rollSurface(snapshot.hole, player, snapshot.trackTime));
+      rolling(
+        speed,
+        player.airborne || player.vy ? 'air' : rollSurface(snapshot.hole, player, snapshot.trackTime),
+      );
     }
     if (prior?.phase !== 'playing' || prior.code !== snapshot.code || prior.holeIndex !== snapshot.holeIndex)
       return;
     const old = prior.players.find((p) => p.id === localId);
     const dt = snapshot.trackTime - prior.trackTime;
-    if (!old || dt > 0.4) return;
+    if (!old || dt > 0.4 || old.skin !== player.skin) return;
 
     if (player.holed && !old.holed && !player.capped) {
       cup(player.strokes, snapshot.hole.par);
@@ -201,32 +253,50 @@ export function createAudio() {
     }
     if (player.strokes > old.strokes) {
       play('club', 0.27 + 0.42 * Math.min(1, speed / 23), 0.95 + speed * 0.007);
+    }
+    const hits = contacts(prior, snapshot);
+    const localHit = hits.find((h) => h.first === player || h.second === player);
+    if (localHit) {
+      contact(localHit, player, snapshot, true);
       return;
     }
+    if (player.strokes > old.strokes) return;
     if ((!old.phased && player.phased) || Math.hypot(player.x - old.x, player.z - old.z) > 3 + dt * 30) {
       play('chime', 0.11, 0.66);
       play('chime', 0.08, 1.32, 0.071);
       return;
     }
-    if (old.vy < -0.8 && !player.vy && !player.holed) {
+    if (!player.impact && old.vy < -0.8 && !player.vy && !player.holed) {
       play('land', Math.min(0.51, 0.12 - old.vy * 0.05), 0.96 + Math.random() * 0.1);
     }
     // Detect a discontinuity in momentum. Allow for slopes and continuous field forces
     // during the time between the two authoritative samples.
     const impulse = Math.hypot(player.vx - old.vx, player.vz - old.vz);
-    if (!player.holed && impulse > 1.1 + dt * Math.max(24, speed * 2.85) && now - lastBounce > 0.065) {
-      const contact = snapshot.players.some(
+    if (
+      !player.impact &&
+      !player.holed &&
+      impulse > 1.1 + dt * Math.max(24, speed * 2.85) &&
+      now - lastBounce > 0.065
+    ) {
+      const touching = snapshot.players.some(
         (p) =>
           p.id !== localId &&
           !p.holed &&
           Math.hypot(p.x - player.x, p.z - player.z, p.y - player.y) <
             0.75 + dt * Math.hypot(p.vx - player.vx, p.vz - player.vz),
       );
-      play(contact ? 'ball' : 'rail', 0.1 + 0.35 * Math.min(1, impulse / 23), 0.92 + Math.random() * 0.16);
+      play(touching ? 'ball' : 'rail', 0.1 + 0.35 * Math.min(1, impulse / 23), 0.92 + Math.random() * 0.16);
       lastBounce = now;
       return;
     }
-    if (now - lastRemote < 0.24) return;
+    if (now - lastRemote < 0.15) return;
+    const remoteHit =
+      hits.find((h) => h.kind === 'ball') || hits.find((h) => h.strength > 0.38 && h.kind !== 'reset');
+    if (remoteHit) {
+      contact(remoteHit, player, snapshot, false);
+      lastRemote = now;
+      return;
+    }
     for (const other of snapshot.players) {
       if (other.id === localId) continue;
       const before = prior.players.find((p) => p.id === other.id);

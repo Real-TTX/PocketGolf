@@ -9,18 +9,41 @@ internal static class BotCaddie
 
     internal static Vector2 Putt(Hole hole, Golfer bot)
     {
-        var target = NextTarget(hole, bot.Position);
-        var offset = target - bot.Position;
+        var start = bot.Position;
+        // A reset marker persists between frames, even after a later uneventful putt.
+        var recovering = bot.Impact is { Kind: "reset" } reset &&
+            Vector2.DistanceSquared(start, new(reset.X, reset.Z)) < BallPhysics.Radius * BallPhysics.Radius;
+        var avoidShortcut = recovering && hole.Shortcut is { } route && start.Y > route.NearZ + .5f;
+        var barriers = NavigationBarriers(hole, avoidShortcut).ToArray();
+        var target = NextTarget(hole, start, barriers);
+
+        // A straight putt over a high crest can fly over the opposite rail.
+        // Set up on the crest before aiming around the bend.
+        var floor = Track.Floor(hole, start.Y);
+        foreach (var section in hole.Track.Sections)
+        {
+            if (section.Z >= start.Y - 1 || section.Z <= target.Y + 1 || section.Y < floor + .9f) continue;
+            var summit = new Vector2(section.X, section.Z);
+            if (Visible(hole, barriers, start, summit)) target = summit;
+            break;
+        }
+
+        var offset = target - start;
         var distance = offset.Length();
         if (distance < .001f) return Vector2.UnitX;
-        var speed = MathF.Min(BallPhysics.MaxSpeed, MathF.Sqrt(Math.Max(.5f, 2 * hole.Track.Drag * distance + 2 * hole.Track.Gravity * (Track.Floor(hole, target.Y) - Track.Floor(hole, bot.Position.Y)))));
+        var climb = Track.Floor(hole, target.Y) - floor;
+        var speed = MathF.Min(BallPhysics.MaxSpeed, MathF.Sqrt(Math.Max(.5f,
+            2 * hole.Track.Drag * distance + 2 * hole.Track.Gravity * climb)));
+        // A shorter approach changes the arrival time at a moving hazard.
+        var blocked = bot.Strokes >= 2 && bot.Impact?.Kind == "rail" && distance > hole.Length * .55f;
+        if (blocked || (recovering && !avoidShortcut))
+            speed *= bot.Strokes % 2 == 0 ? .68f : .52f;
         return offset * (speed / distance);
     }
 
-    private static Vector2 NextTarget(Hole hole, Vector2 start)
+    private static Vector2 NextTarget(Hole hole, Vector2 start, IReadOnlyList<Obstacle> barriers)
     {
         var cup = new Vector2(hole.Cup.X, hole.Cup.Z);
-        var barriers = NavigationBarriers(hole).ToArray();
         if (Visible(hole, barriers, start, cup)) return cup;
         List<Vector2> nodes = [start, cup];
         foreach (var s in hole.Track.Sections)
@@ -82,8 +105,11 @@ internal static class BotCaddie
         }
     }
 
-    private static IEnumerable<Obstacle> NavigationBarriers(Hole hole)
+    private static IEnumerable<Obstacle> NavigationBarriers(Hole hole, bool avoidShortcut)
     {
+        // If a launch went out of bounds, route around its entrance on the next attempt.
+        if (avoidShortcut && hole.Shortcut is { } route)
+            yield return new("box", route.X, route.NearZ, route.Width, .1f, 1);
         foreach (var obstacle in hole.Obstacles) yield return obstacle;
         foreach (var p in hole.Tricks)
         {

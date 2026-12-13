@@ -13,6 +13,23 @@ internal sealed class Golfer(string id, string name, string skin, bool isBot)
     public float Height;
     public float VerticalSpeed;
     public bool Airborne;
+    public float Clock;
+    public BallImpact? Impact;
+    public Vector3 Previous;
+    public Vector3? LastLie;
+    // Physics uses (X, Z, bottom of ball). A common radius cancels for pairs.
+    public Vector3 Center => new(Position, Height);
+    public void RememberLie() => LastLie = Center;
+
+    // Keep the most recent impact between network frames. Suppress resting contact chatter.
+    public void Mark(string kind, float strength, Vector3? point = null, float lag = 0)
+    {
+        if (strength < .07f) return;
+        float time = Math.Max(0, Clock - lag);
+        if (Impact is { } last && last.Time >= time && last.Strength > strength && kind != "reset") return;
+        var at = point ?? Center;
+        Impact = new((Impact?.Seq ?? 0) + 1, kind, Math.Min(1, strength), at.X, at.Z, at.Y, time);
+    }
     public float RouteProgress = -1;
     public float RouteSpeed;
     public float PhaseSeconds;
@@ -29,14 +46,16 @@ internal static class BallPhysics
     internal const float Radius = .31f;
     internal const float Friction = 4.5f;
     internal const float MaxSpeed = 23f;
-    private const float RailBounce = .77f;
-    private const float BallBounce = .89f;
 
     internal static void Step(Hole hole, List<Golfer> players, float dt, float time = 0)
     {
         foreach (var ball in players)
         {
             if (ball.Holed) continue;
+            ball.Previous = ball.Center;
+            ball.Clock = time;
+            if (!ball.Airborne && ball.RouteProgress < 0 && (ball.LastLie == null || ball.Velocity == Vector2.Zero))
+                ball.RememberLie();
             ball.PhaseSeconds = Math.Max(0, ball.PhaseSeconds - dt);
             if (ball.RouteProgress >= 0) { ShortcutPhysics.Transit(hole, ball, dt); continue; }
             var onBridge = ShortcutPhysics.RideBridge(hole.Shortcut, ball, time, dt);
@@ -44,7 +63,9 @@ internal static class BallPhysics
             var previous = ball.Position;
             TrickPhysics.Field(hole, ball, dt, time);
             SeventhHolePhysics.Field(hole, ball, time, dt);
+            var beforeImpact = ball.Impact;
             Move(hole, ball, dt, time, onBridge);
+            if (ball.Impact != beforeImpact && ball.Impact?.Kind == "reset") continue;
             TrickPhysics.Enter(hole, ball, previous, time);
             ShortcutPhysics.Enter(hole, ball, previous);
             FinalePhysics.Cross(hole, ball, previous);
@@ -56,7 +77,7 @@ internal static class BallPhysics
             if (players[i].Holed || players[i].RouteProgress >= 0) continue;
             for (var j = i + 1; j < players.Count; j++)
             {
-                if (!players[j].Holed && players[j].RouteProgress < 0) Collide(players[i], players[j]);
+                if (!players[j].Holed && players[j].RouteProgress < 0) BallContacts.Resolve(players[i], players[j], dt);
             }
         }
 
@@ -65,6 +86,7 @@ internal static class BallPhysics
         {
             if (ball.Holed || ball.RouteProgress >= 0) continue;
             Track.Rails(hole, ball);
+            if (ball.Airborne && Outside(hole, ball)) continue;
             foreach (var obstacle in hole.Obstacles)
                 BounceObstacle(hole, ball, obstacle);
             BlockRampSides(hole, ball);
@@ -74,6 +96,8 @@ internal static class BallPhysics
             if (hole.Finale is { Kind: "clock" } clock)
                 Track.MovingBarrier(hole, ball, time, FinalePhysics.ClockGate(clock));
             Track.Rails(hole, ball);
+            // Mechanical bumpers can add energy. Keep their fastest kicks within one radius per step.
+            if (ball.Velocity.LengthSquared() > 30 * 30) ball.Velocity = Vector2.Normalize(ball.Velocity) * 30;
             Capture(hole, ball);
         }
     }
@@ -86,11 +110,11 @@ internal static class BallPhysics
             ShortcutPhysics.Surface(prow, oldPosition, time) is float deck && Math.Abs(oldHeight - deck) < .025f;
         var bowGrade = onBow && oldPosition.Y < hole.Shortcut!.FarZ + 3.4f ? -1.8f / 3.4f : 0;
         var leftRamp = RampAt(hole, oldPosition);
-        if (!ball.Airborne) { var grade = onBow ? bowGrade : onBridge ? MathF.Tan(ShortcutPhysics.Angle(hole.Shortcut!, time)) : Track.Slope(hole, oldPosition.Y); ball.Velocity.Y -= hole.Track.Gravity * grade / (1 + grade * grade) * dt; }
-        if (!ball.Airborne && leftRamp != null)
+        if (!ball.Airborne)
         {
-            var slope = leftRamp.Height / leftRamp.Depth;
-            ball.Velocity.Y += hole.Track.Gravity * slope / (1 + slope * slope) * dt;
+            var grade = onBow ? bowGrade : onBridge ? MathF.Tan(ShortcutPhysics.Angle(hole.Shortcut!, time))
+                : Track.Slope(hole, oldPosition.Y) - (leftRamp == null ? 0 : leftRamp.Height / leftRamp.Depth);
+            ball.Velocity.Y -= hole.Track.Gravity * grade / (1 + grade * grade) * dt;
         }
         var lie = hole.Track.Lie;
         var onPatch = hole.Tricks.Count == 0 && Math.Abs(oldPosition.X - lie.X) < lie.Width / 2 && Math.Abs(oldPosition.Y - lie.Z) < lie.Depth / 2;
@@ -118,20 +142,35 @@ internal static class BallPhysics
         var support = SupportHeight(hole, ball.Position, oldHeight + Math.Max(0, surfaceChange) + climb + .012f, time, ball.PhaseSeconds > 0);
         if (!ball.Airborne && oldHeight + surfaceChange > support + .012f && (leftRamp == null || leftRamp != nextRamp))
         {
-            ball.Airborne = true;
-            ball.VerticalSpeed = onBow && ball.Position.Y < hole.Shortcut!.FarZ ? ball.Velocity.Y * bowGrade : leftRamp == null ? 0 : -ball.Velocity.Y * leftRamp.Height / leftRamp.Depth;
+            float slope = onBow && ball.Position.Y < hole.Shortcut!.FarZ ? bowGrade :
+                leftRamp == null ? 0 : -leftRamp.Height / leftRamp.Depth;
+            // Redirect the approach speed into the tangent at the lip. Sideways
+            // speed is unaffected. A steep lip trades carry for height.
+            if (slope != 0) ball.Velocity.Y /= MathF.Sqrt(1 + slope * slope);
+            Launch(ball, slope * ball.Velocity.Y);
+        }
+        else if (!ball.Airborne && !onBridge && !onBow && leftRamp == null && nextRamp == null &&
+            Math.Abs(oldHeight - Track.Floor(hole, oldPosition.Y)) < .015f && Math.Abs(ball.Velocity.Y) > 7)
+        {
+            // A fast roll carries over a convex crest instead of snapping downhill.
+            var rise = Track.Slope(hole, oldPosition.Y) * ball.Velocity.Y;
+            var nextRise = Track.Slope(hole, ball.Position.Y) * ball.Velocity.Y;
+            if (rise - nextRise > 2.4f && rise >= 0)
+                Launch(ball, Math.Min(4, rise));
         }
         if (ball.Airborne)
         {
             ball.Height += ball.VerticalSpeed * dt - .5f * hole.Track.Gravity * dt * dt;
             ball.VerticalSpeed -= hole.Track.Gravity * dt;
-            if (ball.Height <= support && ball.VerticalSpeed <= 0)
+            if (Outside(hole, ball))
             {
-                ball.Height = support;
-                ball.VerticalSpeed = 0;
-                ball.Airborne = false;
-                ball.Velocity *= .9f;
+                // A high cut can cross a bend. It is only out if it comes down off the course.
+                if (!AboveRail(hole, ball) || Math.Abs(ball.Position.Y) > hole.Length / 2 + 5)
+                    Recover(hole, ball, time);
+                return;
             }
+            if (ball.Height <= support)
+                Land(hole, ball, support, drag, time);
         }
         else
             ball.Height = support;
@@ -140,7 +179,9 @@ internal static class BallPhysics
         {
             if (oldHeight + 2 * Radius <= roof - .21f && ball.Height + 2 * Radius >= roof - .22f && ball.VerticalSpeed > 0)
             {
-                ball.Height = roof - .22f - 2 * Radius; ball.VerticalSpeed *= -.55f;
+                ball.Height = roof - .22f - 2 * Radius;
+                ball.Mark("rail", ball.VerticalSpeed / 9);
+                ball.VerticalSpeed *= -.55f;
             }
             if (ShortcutPhysics.Surface(hole.Shortcut, oldPosition, time) == null && ball.Height < roof - .015f && ball.Height + 2 * Radius > roof - .22f)
             {
@@ -171,13 +212,77 @@ internal static class BallPhysics
                     ball.Position.Y = oldPosition.Y;
                     Reflect(ball, new(0, oldPosition.Y > entry.Z ? 1 : -1));
                 }
-                else { ball.Height = Math.Min(ball.Height, ceiling - 2 * Radius); ball.VerticalSpeed = -Math.Abs(ball.VerticalSpeed) * .6f; }
+                else
+                {
+                    ball.Height = Math.Min(ball.Height, ceiling - 2 * Radius);
+                    ball.Mark("rail", ball.VerticalSpeed / 9);
+                    ball.VerticalSpeed = -Math.Abs(ball.VerticalSpeed) * .6f;
+                }
             }
         }
 
         foreach (var obstacle in hole.Obstacles)
             BounceObstacle(hole, ball, obstacle);
         BlockRampSides(hole, ball);
+    }
+
+    internal static void Launch(Golfer ball, float lift)
+    {
+        ball.Airborne = true;
+        ball.VerticalSpeed = lift;
+        ball.Mark("launch", Math.Abs(lift) / 8);
+    }
+
+    private static void Land(Hole hole, Golfer ball, float support, float drag, float time)
+    {
+        var ramp = RampAt(hole, ball.Position);
+        var floor = Track.Floor(hole, ball.Position.Y);
+        var onDeck = ShortcutPhysics.Surface(hole.Shortcut, ball.Position, time) is float top &&
+            Math.Abs(top - support) < .02f;
+        var grade = Math.Abs(support - floor) < .02f ? Track.Slope(hole, ball.Position.Y) : 0;
+        if (ramp != null && support > floor && !onDeck) grade = Track.Slope(hole, ball.Position.Y) - ramp.Height / ramp.Depth;
+        var impact = Math.Max(0, grade * ball.Velocity.Y - ball.VerticalSpeed);
+        var soft = drag > hole.Track.Drag * 1.25f;
+        var spring = onDeck ? .13f : soft ? .07f : drag <= 2 ? .46f : .335f;
+        var rebound = Math.Min(4.4f, impact * spring);
+        // A downward impact redirects some of the impulse downhill. Absorb the rest
+        // in the turf, especially in sand and honey. Cut off micro-bounces completely.
+        if (rebound < 1.1f || impact < 2.5f) rebound = 0;
+        ball.Height = support;
+        ball.Velocity.Y -= (impact + rebound) * grade / (1 + grade * grade);
+        ball.Velocity *= 1 - Math.Clamp(impact * (soft ? .047f : onDeck ? .009f : .0175f), .015f, .43f);
+        ball.Airborne = rebound > 0;
+        ball.VerticalSpeed = ball.Airborne ? grade * ball.Velocity.Y + rebound : 0;
+        if (impact > 1.25f) ball.Mark("land", impact / 10);
+    }
+
+    internal static bool AboveRail(Hole h, Golfer ball)
+    {
+        if (!ball.Airborne) return false;
+        var span = h.Track.Span;
+        var z = ball.Position.Y;
+        var inSpan = z <= h.Track.Sections[span.First].Z && z >= h.Track.Sections[span.Last].Z;
+        var height = inSpan ? span.Kind switch { "bridge" => .99f, "tunnel" => 2.52f, _ => .354f } : .354f;
+        return ball.Height > Track.Floor(h, z) + height;
+    }
+
+    private static bool Outside(Hole h, Golfer ball)
+    {
+        var at = Track.At(h.Track, ball.Position.Y);
+        return Math.Abs(ball.Position.X - at.X) > at.Half || Math.Abs(ball.Position.Y) > h.Length / 2;
+    }
+
+    private static void Recover(Hole h, Golfer ball, float time)
+    {
+        var lie = ball.LastLie ?? new Vector3(h.Tee.X, h.Tee.Z, Track.Floor(h, h.Tee.Z));
+        ball.Position = new(lie.X, lie.Y);
+        ball.Height = SupportHeight(h, ball.Position, lie.Z + .02f, time, false);
+        ball.Velocity = Vector2.Zero;
+        ball.VerticalSpeed = 0;
+        ball.Airborne = false;
+        ball.PhaseSeconds = 0;
+        ball.Previous = ball.Center;
+        ball.Mark("reset", 1);
     }
 
     private static Ramp? RampAt(Hole hole, Vector2 position)
@@ -276,29 +381,13 @@ internal static class BallPhysics
         Reflect(ball, outward);
     }
 
-    internal static void Reflect(Golfer ball, Vector2 normal)
+    internal static void Reflect(Golfer ball, Vector2 normal, Vector2 moving = default, float? bounce = null)
     {
-        var towardWall = Vector2.Dot(ball.Velocity, normal);
-        if (towardWall < 0)
-            ball.Velocity -= (1 + RailBounce) * towardWall * normal;
-    }
-
-    private static void Collide(Golfer first, Golfer second)
-    {
-        var separation = second.Position - first.Position;
-        var distance = separation.Length();
-        var vertical = second.Height - first.Height;
-        var diameter = Radius * 2;
-        if (distance * distance + vertical * vertical >= diameter * diameter) return;
-        var normal = distance > .00001f ? separation / distance : Vector2.UnitX;
-        var horizontalClearance = MathF.Sqrt(diameter * diameter - vertical * vertical);
-        var correction = normal * ((horizontalClearance - distance) * .5f);
-        first.Position -= correction;
-        second.Position += correction;
-        var approach = Vector2.Dot(first.Velocity - second.Velocity, normal);
-        if (approach <= 0) return;
-        var impulse = (1 + BallBounce) * .5f * approach * normal;
-        first.Velocity -= impulse;
-        second.Velocity += impulse;
+        var speed = -Vector2.Dot(ball.Velocity - moving, normal);
+        if (speed <= 0) return;
+        // A bank carries the tangent, even on a shallow cut. Feathered touches die at the cushion.
+        var restitution = bounce ?? float.Lerp(.56f, .9f, Math.Clamp(speed / 8, 0, 1));
+        ball.Velocity += (1 + restitution) * speed * normal;
+        ball.Mark("rail", speed / 17);
     }
 }

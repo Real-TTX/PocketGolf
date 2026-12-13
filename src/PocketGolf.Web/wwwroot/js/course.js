@@ -2,7 +2,7 @@ import * as T from '../lib/three/three.module.js';
 import { animatedWorld, courseMesh } from './world.js';
 import { daylight } from './daylight.js';
 import { Putter, surface } from './putter.js';
-import { Feedback } from './feedback.js';
+import { Feedback, contacts, renderLag } from './feedback.js';
 
 export const skins = {
   classic: { label: 'Clubweiß', color: '#fffbdf', mark: '', effect: '' },
@@ -242,6 +242,7 @@ export class CourseView {
     this.lastTime = performance.now();
   }
   setCourse(theme, h) {
+    this.state = null;
     if (this.actors) {
       this.scene.remove(this.actors.root);
       this.actors.dispose();
@@ -279,6 +280,7 @@ export class CourseView {
     this.putter.strike(this.strikeAt);
   }
   frame(snapshot, id, angle, enabled) {
+    const hits = this.preview ? [] : contacts(this.state, snapshot);
     this.state = snapshot;
     this.receivedAt = performance.now();
     this.id = id;
@@ -301,23 +303,43 @@ export class CourseView {
       }
       const prev = b.player;
       if (!this.preview && prev && !prev.holed) {
+        const hit = hits.find((h) => h.first === p || h.second === p);
         const speed = Math.hypot(p.vx, p.vz);
         const jump = Math.hypot(p.x - prev.x, p.z - prev.z);
+        const last = b.path.at(-1);
+        // A straight line between network samples would cut the corner of a bank
+        // shot and flatten the first bounce. Interpolate through the real contact.
+        if (
+          hit &&
+          hit.kind !== 'reset' &&
+          last &&
+          p.impact.time > last.time &&
+          p.impact.time < snapshot.trackTime
+        ) {
+          const { time, x, y, z } = p.impact;
+          b.path.push({ time, x, y, z });
+        }
         if (p.holed && !p.capped) {
           if (!this.reduced) this.feedback.burst(new T.Vector3(p.x, p.y, p.z), 'cup');
-        } else if (p.strokes > prev.strokes && speed > 1.3) {
-          this.feedback.burst(b.root.position, 'launch', speed / 23);
-        } else if (jump > 4) {
+        } else if (hit?.kind === 'reset' || jump > 4) {
           b.path.length = 0;
           this.feedback.remove(p.id);
-          this.feedback.burst(new T.Vector3(p.x, p.y, p.z), 'arrival', 0.9);
-        } else if ((prev.vy < -1 && !p.vy) || Math.hypot(p.vx - prev.vx, p.vz - prev.vz) > 6) {
+          if (!this.reduced) this.feedback.burst(new T.Vector3(p.x, p.y, p.z), 'arrival', hit ? 0.3 : 0.9);
+        } else if (hit) {
+          if (!this.reduced && hit.first === p) this.feedback.contact(hit);
+        } else if (!this.reduced && p.strokes > prev.strokes && speed > 1.3) {
+          this.feedback.burst(b.root.position, 'launch', speed / 23);
+        } else if (
+          !this.reduced &&
+          !p.impact &&
+          ((prev.vy < -1 && !p.vy) || Math.hypot(p.vx - prev.vx, p.vz - prev.vz) > 6)
+        ) {
           this.feedback.burst(b.root.position, 'impact', 0.42);
         }
       }
       if (!b.path.length || b.path.at(-1).time !== snapshot.trackTime) {
         b.path.push({ time: snapshot.trackTime, x: p.x, y: p.y || 0, z: p.z });
-        if (b.path.length > 6) b.path.shift();
+        while (b.path.length > 6) b.path.shift();
       }
       b.player = p;
       if (p.holed && b.holedAt == null) b.holedAt = performance.now();
@@ -352,7 +374,7 @@ export class CourseView {
     );
     this.light.update(now / 1000);
     this.feedback.tick(dt);
-    const renderTime = (trackTime || 0) + Math.min(0.09, (now - this.receivedAt) / 1000) - 0.055;
+    const renderTime = (trackTime || 0) + Math.min(0.09, (now - this.receivedAt) / 1000) - renderLag;
     for (const b of this.balls.values()) {
       const { x, z, vx, vz } = b.player;
       b.mesh.userData.phaseAura.visible = Boolean(b.player.phased);
@@ -554,7 +576,13 @@ export class CourseView {
         surface(this.h, pos.x + dx * 8, pos.z + dz * 8, pos.y, this.state.trackTime || 0) - pos.y,
       );
       const lift = (portrait ? 3.65 : 3.32) + moving * 1.55 + intro * 3.2 + Math.min(2.1, uphill * 0.93);
-      this.desired.set(pos.x - dx * distance, pos.y + lift - flight * 0.32, pos.z - dz * distance);
+      // Angle the camera slightly beside the player so the height of a lob is readable.
+      const shoulder = this.chip && !this.reduced ? (portrait ? 1.65 : 3.35) : 0;
+      this.desired.set(
+        pos.x - dx * distance - dz * shoulder,
+        pos.y + lift - flight * 0.32,
+        pos.z - dz * distance + dx * shoulder,
+      );
       const lead = 3.45 + moving * 1.1;
       this.wantedTarget.set(
         pos.x + dx * lead + p.vx * 0.085,

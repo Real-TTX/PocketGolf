@@ -1,5 +1,55 @@
 import * as T from '../lib/three/three.module.js';
 
+export const renderLag = 0.055;
+
+// Impact records persist until the next hit. Both golfers report a ball collision;
+// turn the pair into one event at the point where their shells touch.
+export function contacts(prior, snapshot) {
+  const hits = [];
+  if (
+    prior?.phase !== 'playing' ||
+    prior.code !== snapshot.code ||
+    prior.holeIndex !== snapshot.holeIndex ||
+    snapshot.revision <= prior.revision ||
+    snapshot.trackTime - prior.trackTime > 0.4
+  )
+    return hits;
+  for (const p of snapshot.players) {
+    const hit = p.impact;
+    if (!hit) continue;
+    const old = prior.players.find((other) => other.id === p.id);
+    if (!old || old.skin !== p.skin || old.holed || hit.seq <= (old.impact?.seq ?? 0)) continue;
+    const mate =
+      hit.kind === 'ball' &&
+      hits.find(
+        (h) =>
+          h.kind === 'ball' &&
+          !h.second &&
+          h.time === hit.time &&
+          Math.hypot(hit.x - h.x, hit.y - h.y, hit.z - h.z) < 0.68,
+      );
+    if (mate) {
+      mate.second = p;
+      mate.x = (mate.x + hit.x) / 2;
+      mate.y = (mate.y + hit.y) / 2;
+      mate.z = (mate.z + hit.z) / 2;
+      mate.strength = Math.max(mate.strength, hit.strength);
+    } else {
+      const delay = Math.max(0, renderLag - (snapshot.trackTime - (hit.time ?? snapshot.trackTime)));
+      hits.push({ ...hit, first: p, delay });
+    }
+  }
+  return hits;
+}
+
+const colors = {
+  ball: ['#fffeee', '#99f7ff', '#fffcb6'],
+  rail: ['#ffcd72', '#fff1c4', '#ffad4d'],
+  launch: ['#c5fbff', '#ebfff9', '#ecff96'],
+  land: ['#edeac2', '#b5db88', '#fffadb'],
+};
+const up = new T.Vector3(0, 1, 0);
+
 // All cosmetics run on the rendered motion. Physics, scoring and turn changes stay with the host.
 export class Feedback {
   constructor(scene) {
@@ -7,10 +57,46 @@ export class Feedback {
     this.trails = new Map();
     this.particles = [];
     this.dummy = new T.Object3D();
+    this.direction = new T.Vector3();
     this.spray = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial(), 112);
     this.spray.frustumCulled = false;
     this.spray.count = 0;
     scene.add(this.spray);
+  }
+  contact(hit) {
+    const { kind, strength: power, first } = hit;
+    const palette = colors[kind];
+    if (!palette || power < 0.08) return;
+    const ball = kind === 'ball',
+      land = kind === 'land',
+      launch = kind === 'launch';
+    const count = Math.round((ball ? 5 : 2) + power * (land ? 13 : 8));
+    const heading = Math.atan2(first.vx, first.vz) + (launch ? Math.PI : 0);
+    for (let i = 0; i < count; i++) {
+      // Radial clicks for ball hits, a shallow grass puff on landing, outgoing
+      // chips at the rail and a short fan left behind at the lip of a jump.
+      const arc = (i + 0.5) / count - 0.5;
+      const angle = heading + arc * (ball || land ? 2 * Math.PI : launch ? 1.65 : 2.85);
+      const speed = (0.65 + Math.random() * 0.35) * (1.3 + power * (ball ? 6 : 3.2));
+      const vy = land
+        ? 0.65 + Math.random()
+        : ball
+          ? Math.sin(i * 2.4) * speed * 0.72
+          : 1 + Math.random() * 1.7;
+      this.particles.push({
+        x: hit.x,
+        y: hit.y + (ball || kind === 'rail' ? 0.31 : 0.05),
+        z: hit.z,
+        vx: Math.sin(angle) * speed,
+        vy,
+        vz: Math.cos(angle) * speed,
+        tint: new T.Color(palette[i % palette.length]),
+        life: (ball ? 0.115 : land ? 0.225 : 0.17) + Math.random() * 0.06,
+        age: -hit.delay,
+        length: (ball ? 0.28 : land ? 0.055 : 0.18) * (0.4 + power),
+      });
+    }
+    if (this.particles.length > 112) this.particles.splice(0, this.particles.length - 112);
   }
   burst(position, kind, amount) {
     const score = kind === 'cup';
@@ -40,25 +126,35 @@ export class Feedback {
     if (this.particles.length > 112) this.particles.splice(0, this.particles.length - 112);
   }
   tick(dt) {
-    let count = 0;
+    let count = 0,
+      visible = 0;
     for (const p of this.particles) {
+      const step = p.age < 0 ? Math.max(0, dt + p.age) : dt;
       p.age += dt;
       if (p.age >= p.life) continue;
       this.particles[count] = p;
-      p.x += dt * p.vx;
-      p.y += dt * p.vy;
-      p.z += dt * p.vz;
-      p.vy -= dt * (p.score ? 10 : 14);
+      count++;
+      if (p.age < 0) continue;
+      p.x += step * p.vx;
+      p.y += step * p.vy;
+      p.z += step * p.vz;
+      p.vy -= step * (p.score ? 10 : 14);
       const size = Math.min(1, 4 * (1 - p.age / p.life)) * (p.score ? 0.105 : 0.043);
       this.dummy.position.set(p.x, p.y, p.z);
-      this.dummy.scale.set(size, size * (p.score ? 1.65 : 1), size * (p.score ? 0.18 : 1));
-      this.dummy.rotation.set(p.age * 6 + p.spin, p.age * 4, p.spin + p.age * 8);
+      if (p.length) {
+        this.dummy.scale.set(size * 0.72, p.length * (1 - p.age / p.life), size * 0.72);
+        this.dummy.quaternion.setFromUnitVectors(up, this.direction.set(p.vx, p.vy, p.vz).normalize());
+      } else {
+        this.dummy.scale.set(size, size * (p.score ? 1.65 : 1), size * (p.score ? 0.18 : 1));
+        this.dummy.rotation.set(p.age * 6 + p.spin, p.age * 4, p.spin + p.age * 8);
+      }
       this.dummy.updateMatrix();
-      this.spray.setMatrixAt(count, this.dummy.matrix);
-      this.spray.setColorAt(count++, p.tint);
+      this.spray.setMatrixAt(visible, this.dummy.matrix);
+      this.spray.setColorAt(visible++, p.tint);
     }
-    this.particles.length = this.spray.count = count;
-    if (count) {
+    this.particles.length = count;
+    this.spray.count = visible;
+    if (visible) {
       this.spray.instanceMatrix.needsUpdate = true;
       this.spray.instanceColor.needsUpdate = true;
     }
