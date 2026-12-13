@@ -42,8 +42,10 @@ internal static class BallPhysics
             var onBridge = ShortcutPhysics.RideBridge(hole.Shortcut, ball, time, dt);
             if (!onBridge && !ball.Airborne && ball.Velocity == Vector2.Zero) continue;
             var previous = ball.Position;
+            TrickPhysics.Field(hole, ball, dt, time);
             SeventhHolePhysics.Field(hole, ball, time, dt);
             Move(hole, ball, dt, time, onBridge);
+            TrickPhysics.Enter(hole, ball, previous, time);
             ShortcutPhysics.Enter(hole, ball, previous);
             FinalePhysics.Cross(hole, ball, previous);
             Capture(hole, ball);
@@ -66,6 +68,7 @@ internal static class BallPhysics
             foreach (var obstacle in hole.Obstacles)
                 BounceObstacle(hole, ball, obstacle);
             BlockRampSides(hole, ball);
+            TrickPhysics.Contact(hole, ball, time);
             SeventhHolePhysics.Contact(hole, ball, time);
             Track.MovingBarrier(hole, ball, time);
             if (hole.Finale is { Kind: "clock" } clock)
@@ -90,10 +93,11 @@ internal static class BallPhysics
             ball.Velocity.Y += hole.Track.Gravity * slope / (1 + slope * slope) * dt;
         }
         var lie = hole.Track.Lie;
-        var onPatch = Math.Abs(oldPosition.X - lie.X) < lie.Width / 2 && Math.Abs(oldPosition.Y - lie.Z) < lie.Depth / 2;
+        var onPatch = hole.Tricks.Count == 0 && Math.Abs(oldPosition.X - lie.X) < lie.Width / 2 && Math.Abs(oldPosition.Y - lie.Z) < lie.Depth / 2;
         var drag = onPatch ? lie.Drag : hole.Track.Drag;
         if (!ball.Airborne && onPatch && lie.Kind == "boost") ball.Velocity.Y -= 4.5f * dt;
         if (SeventhHolePhysics.OnIce(hole, oldPosition)) drag = .95f;
+        drag = TrickPhysics.Drag(hole, ball, drag, time);
         var speed = ball.Velocity.Length();
         if (speed > 0)
         {

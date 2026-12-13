@@ -22,16 +22,29 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 
 | Spielwelt | So spielt sich der Kurs |
 |---|---|
-| Korsarenkai | Schmale Holzstege übers Hafenbecken, eine quer treibende Boje und eine Hafenschleuse. |
+| Korsarenkai | Auf dem Fährdeck und in der Kielspur lenkt die Strömung deinen Schlag. |
 | Mondstation Selene | Weniger Schwerkraft verlängert Sprünge. Staubfelder bremsen vor der nächsten Kurve. |
 | Oase der Winde | Sand kostet Schwung. Am Dünenkamm führen zwei Wege um das Hindernis. |
 | Comic-Kiez | Enge Zickzackkurven für Bandenschläge und türkisfarbene Felder, die der Kugel Schub geben. |
 | Alpengrün | Steile Anstiege und schnelle Abfahrten. Auf Eis rollt die Kugel besonders weit. |
 | Zinnenburg | Unter dem Fallgatter zählt das Timing. Im Zwinger führen die Wege wieder auf einer schmalen Brücke zusammen. |
 | Spukmoor | Das feuchte Grün rollt schnell, Moos bremst. Auf den Stegen schwingen Hindernisse durch die Schlaglinie. |
-| Krümelküche | Zwischen riesigen Küchenutensilien geht es über Rampen, unter Regalen hindurch und an einem beweglichen Nudelholz vorbei. |
+| Krümelküche | Springe vom Pfannenwender, bremse im Honig und erwische die richtige Stellung des Schwenklöffels. |
 
-Jede Welt hat neun Bahnen. Die drei folgenden Löcher jeder Runde haben eigene Linienführungen und Schlagaufgaben.
+Alle 72 Bahnen haben eine eigene Linienführung und Schlagaufgabe. Zu Beginn jeder Bahn erscheint der Spieltipp. Während der Runde lässt er sich über die Hilfe erneut lesen.
+
+| Welt | Bahn 1 | Bahn 2 | Bahn 3 | Bahn 4 | Bahn 6 | Bahn 8 |
+|---|---|---|---|---|---|---|
+| Korsarenkai | Tonnenlinie | Schräges Fährdeck | Trichter aus Ankertauen | Rollende Fässer | Ebbe im Watt | Gegenläufige Kielwirbel |
+| Mondstation Selene | Fangschleife | Repulsorkrater | Klappende Solarpaneele | Andockstrahl | Mondgeysir | Doppelte Ionenweiche |
+| Oase der Winde | Krugtore | Wanderdüne | Teppichspuren | Wasserrad | Kristall-Doppelbande | Quellfassung mit Tempolimit |
+| Comic-Kiez | Plakatsäulen | Ampelschub | Luftschlauch | Gegenläufige Rolltreppen | Waschbürsten | Skatesprung mit Klebelandung |
+| Alpengrün | Holzstoßbande | Geröllrinne | Schmaler Grat | Weidegatter | Schmelzwasserbach | Federnde Kuhglocken |
+| Zinnenburg | Einweg-Drehkreuz | Schachhof | Schildbande | Mühlkanal | Gegengewicht | Stoßramme |
+| Spukmoor | Wandernde Irrlichter | Moorgrund | Fluchkurve | Pulsierender Bannkreis | Rippengang | Spiegelnder Zeitpuls |
+| Krümelküche | Pfannenwender | Honigbremse | Gabelzinken | Butterabfahrt | Schwenklöffel | Kuchenkarussell |
+
+Die Bahnen 5, 7 und 9 spielen mit diesen Abkürzungen und Hindernissen.
 
 | Welt | Bahn 5 | Bahn 7 | Finale auf Bahn 9 |
 |---|---|---|---|

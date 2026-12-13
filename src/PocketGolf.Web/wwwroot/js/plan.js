@@ -1,3 +1,4 @@
+import { paintTricks } from './tricks.js';
 import { paintShortcut } from './shortcuts.js';
 import { hazardPose, sample } from './track.js';
 // Readable overhead view for browsers without accelerated WebGL.
@@ -68,7 +69,7 @@ export class PlanView {
     ctx.restore();
     const lie = lane.track.lie;
     ctx.fillStyle = lie.kind === 'ice' ? '#ace4ec' : lie.kind === 'sand' ? '#eac58b' : '#6caa91';
-    ctx.fillRect(lie.x - lie.width / 2, lie.z - lie.depth / 2, lie.width, lie.depth);
+    if (!lane.tricks?.length) ctx.fillRect(lie.x - lie.width / 2, lie.z - lie.depth / 2, lie.width, lie.depth);
     const circle = (x, z, r, color) => {
       ctx.beginPath();
       ctx.arc(x, z, r, 0, Math.PI * 2);
@@ -86,6 +87,7 @@ export class PlanView {
       ctx.fillStyle = p.rail;
       ctx.fillRect(r.x - r.width / 2, r.z - r.depth / 2, r.width, r.depth);
     }
+    paintTricks(ctx, lane.tricks, this.state.trackTime || 0);
     if (lane.shortcut?.kind === 'ice') {
       const r = lane.shortcut;
       ctx.fillStyle = '#b7e5ef';

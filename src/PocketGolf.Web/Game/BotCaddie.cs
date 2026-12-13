@@ -20,13 +20,14 @@ internal static class BotCaddie
     private static Vector2 NextTarget(Hole hole, Vector2 start)
     {
         var cup = new Vector2(hole.Cup.X, hole.Cup.Z);
-        if (Visible(hole, start, cup)) return cup;
+        var barriers = NavigationBarriers(hole).ToArray();
+        if (Visible(hole, barriers, start, cup)) return cup;
         List<Vector2> nodes = [start, cup];
         foreach (var s in hole.Track.Sections)
         {
             foreach (var offset in new[] { -.68f, 0f, .68f }) Add(new(s.X + s.Half * offset, s.Z));
         }
-        foreach (var obstacle in hole.Obstacles)
+        foreach (var obstacle in barriers)
         {
             var center = new Vector2(obstacle.X, obstacle.Z);
             if (obstacle.Kind == "post")
@@ -65,7 +66,7 @@ internal static class BotCaddie
             {
                 if (visited[i]) continue;
                 var candidate = distance[next] + Vector2.Distance(nodes[next], nodes[i]);
-                if (candidate >= distance[i] || !Visible(hole, nodes[next], nodes[i])) continue;
+                if (candidate >= distance[i] || !Visible(hole, barriers, nodes[next], nodes[i])) continue;
                 distance[i] = candidate;
                 firstHop[i] = next == 0 ? i : firstHop[next];
             }
@@ -81,7 +82,26 @@ internal static class BotCaddie
         }
     }
 
-    private static bool Visible(Hole hole, Vector2 start, Vector2 end)
+    private static IEnumerable<Obstacle> NavigationBarriers(Hole hole)
+    {
+        foreach (var obstacle in hole.Obstacles) yield return obstacle;
+        foreach (var p in hole.Tricks)
+        {
+            // Moving hazards are timed on the course. Plan around the permanent footprint only.
+            if (p.Travel != 0 || p.Skin == "turnstile") continue;
+            if (p.Kind == "peg") yield return new("post", p.X, p.Z, 2 * p.Radius, 2 * p.Radius, 1);
+            if (p.Kind != "rail") continue;
+            var axis = new Vector2(MathF.Cos(p.Angle), MathF.Sin(p.Angle));
+            int steps = (int)MathF.Ceiling(2 * p.Radius / .65f);
+            for (int i = 0; i <= steps; i++)
+            {
+                var point = new Vector2(p.X, p.Z) + axis * float.Lerp(-p.Radius, p.Radius, (float)i / steps);
+                yield return new("post", point.X, point.Y, .52f, .52f, 1);
+            }
+        }
+    }
+
+    private static bool Visible(Hole hole, IReadOnlyList<Obstacle> barriers, Vector2 start, Vector2 end)
     {
         foreach (var s in hole.Track.Sections)
         {
@@ -89,7 +109,7 @@ internal static class BotCaddie
             var x = float.Lerp(start.X, end.X, (s.Z - start.Y) / (end.Y - start.Y));
             if (Math.Abs(x - s.X) > s.Half - Clearance) return false;
         }
-        foreach (var obstacle in hole.Obstacles)
+        foreach (var obstacle in barriers)
         {
             var center = new Vector2(obstacle.X, obstacle.Z);
             if (obstacle.Kind == "post")

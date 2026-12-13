@@ -9,7 +9,7 @@ public sealed class TrackTests
     [Fact]
     public void FallingGateBlocksTheBallOnlyWhileLowered()
     {
-        var hole = Courses.Get("castle").Holes[0];
+        var hole = Courses.Get("castle").Holes[8];
         var gate = hole.Track.Mover;
         var ball = new Golfer("a", "Ada", "classic", false)
         {

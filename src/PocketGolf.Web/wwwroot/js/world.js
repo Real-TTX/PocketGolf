@@ -1,3 +1,4 @@
+import { trickActors } from './tricks.js';
 import { shortcutActor } from './shortcuts.js';
 import { finaleActor } from './finale.js';
 import { sample, ribbon, movingKit } from './track.js';
@@ -689,6 +690,7 @@ export function animatedWorld(theme, h) {
   };
   const animateRoute = shortcutActor(root, h, batch);
   const animateFinale = finaleActor(root, h);
+  const animateTricks = trickActors(root, h, theme);
   const moveHazard = movingKit(root, h, looks[theme], theme);
   const flagGeo = new T.PlaneGeometry(1.55, 0.65, 9, 3);
   flagGeo.translate(0.775, -0.325, 0);
@@ -793,6 +795,7 @@ export function animatedWorld(theme, h) {
     root,
     update(t, simulationTime = t, subjectZ, player) {
       animateRoute?.(simulationTime, player);
+      animateTricks(simulationTime);
       moveHazard(simulationTime, subjectZ);
       animateFinale?.(simulationTime);
       const a = flagGeo.attributes.position;
@@ -807,6 +810,7 @@ export function animatedWorld(theme, h) {
       root.traverse((o) => {
         if (o.isMesh) {
           o.geometry.dispose();
+          o.material.map?.dispose();
           o.material.dispose();
         }
       });

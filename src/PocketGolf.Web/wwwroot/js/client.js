@@ -107,7 +107,7 @@ function help() {
   ])
     list.append(elem('li', sentence));
   const tips =
-    state?.phase === 'playing' ? [state.hole.shortcut?.tip, state.hole.finale?.tip].filter(Boolean) : [];
+    state?.phase === 'playing' ? [state.hole.tricks?.length && state.hole.track.tip, state.hole.shortcut?.tip, state.hole.finale?.tip].filter(Boolean) : [];
   showDialog('So spielst du', [list, ...tips.map((tip) => elem('p', tip))]);
 }
 $('help').onclick = help;
@@ -493,7 +493,7 @@ function accept(s, initial = false) {
       $('holeName').textContent = s.hole.name;
       if (s.hole.finale) toast(s.hole.finale.tip);
       else if (s.hole.shortcut) toast(s.hole.shortcut.tip);
-      else if (s.holeIndex === 0) toast(s.hole.track.tip);
+      else if (s.hole.tricks?.length || s.holeIndex === 0) toast(s.hole.track.tip);
     }
     view.frame(s, mine(), angle, canShoot());
     updateHud();

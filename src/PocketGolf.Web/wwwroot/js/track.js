@@ -92,6 +92,7 @@ export function ribbon(g, h, p, kit) {
     beam(point(s, -1, 0.18), point(s, 1, 0.18), p.rail, 0.21, 0.38);
     quad(point(s, -1), point(s, 1), point(s, 1, -s.y - 0.93), point(s, -1, -s.y - 0.93), p.edge);
   }
+  if (h.tricks?.length) return;
   const lie = tr.lie,
     colors = { sand: '#efce86', moss: '#447957', boost: '#75d2b5', dust: '#a89aa8', ice: '#a6e6f4' };
   const mark = (x, z) => [x, sample(tr, z).y + 0.024, z];
@@ -126,6 +127,7 @@ export function movingKit(root, h, p, theme) {
     m = tr.mover,
     pivot = new T.Group();
   root.add(pivot);
+  pivot.visible = m.kind !== 'none';
   const piece = (parent, geometry, color, x, y, z) => {
     const mesh = new T.Mesh(
       geometry,
@@ -139,7 +141,9 @@ export function movingKit(root, h, p, theme) {
   const half = hazardPose(m, 0).half,
     height = m.kind === 'gate' ? 1.1 : 0.88;
   let roller;
-  if (theme === 'kitchen' && m.kind === 'slide') {
+  if (m.kind === 'none') {
+    // The tunnel roof below still follows the camera on trick holes.
+  } else if (theme === 'kitchen' && m.kind === 'slide') {
     roller = piece(pivot, new T.CylinderGeometry(0.33, 0.33, 1.28, 16), '#ca945f', 0, 0.35, 0);
     roller.rotation.z = Math.PI / 2;
     for (const side of [-1, 1])
