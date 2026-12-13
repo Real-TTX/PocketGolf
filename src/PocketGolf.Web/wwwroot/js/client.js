@@ -3,6 +3,7 @@ import { clubhouse } from './clubhouse.js';
 import { looks } from './world.js';
 import { CourseView, skins } from './course.js';
 import { PlanView } from './plan.js';
+import { Swing } from './swing.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = createAudio();
@@ -68,7 +69,9 @@ let view,
   chargePointer = null,
   turnDir = 0,
   drag = null,
-  shotPending = false;
+  jumpPending = false,
+  lastSwing = null,
+  shotPending = null;
 let connectionLost = false,
   noticeTimer,
   lastTick = performance.now(),
@@ -138,9 +141,11 @@ $('dialog').addEventListener('click', (ev) => {
 function help() {
   const list = elem('ol', null, 'instruction');
   for (const sentence of [
-    'Ziehe auf der Bahn nach links oder rechts, um zu zielen. Alternativ nutzt du die Pfeiltasten oder die beiden Pfeile am Schlagknopf.',
-    'Für einen Sprung über ein Hindernis tippe vor dem Aufladen auf „Lupfer“ oder drücke J. Die Auswahl gilt für einen Schlag. Ein zweiter Tipp schaltet zurück zum Putt.',
-    'Halte die Leertaste oder den Schlagknopf gedrückt. Lass los, um mit der angezeigten Stärke zu schlagen. Mit Esc brichst du das Aufladen ab.',
+    'Ziehe auf der Bahn seitwärts zum Zielen oder benutze die Pfeile.',
+    'Halte die linke Maustaste, ziehe nach unten und dann wieder hoch. Der Putter trifft beim Vorziehen. Je schneller du ihn vorziehst, desto stärker schlägst du. Das geht auch mit dem Finger.',
+    'Drücke die Leertaste oder tippe auf „Springen“, während deine Kugel rollt. Der Sprung kostet etwas Schwung und zählt nicht als neuer Schlag.',
+    'Im Stand kannst du alternativ die Leertaste oder den Schlagknopf halten und zum Schlagen loslassen. Esc bricht ab.',
+    'Mit J oder „Lupfer“ spielst du den nächsten Schlag im Bogen. Ein zweiter Tipp schaltet zurück zum Putt.',
     'Im Duell gewinnt, wer die meisten Bahnen für sich entscheidet. In den anderen Modi zählen die wenigsten Schläge über den gesamten Kurs.',
     'Die gelbe Linie zeigt den ungefähren Abpraller an der Bande oder die Stoßrichtung einer ruhenden Kugel. Triff sie mittig für einen kräftigen Stoß.',
     'Landest du im Aus, geht es vom letzten Schlagort weiter. Der Versuch zählt. Nach zwölf Schlägen endet die Bahn für deine Kugel.',
@@ -350,7 +355,9 @@ function clearRoom() {
   state = null;
   remember(sessionStorage, cacheKey, null);
   sceneKey = '';
-  shotPending = false;
+  shotPending = null;
+  jumpPending = false;
+  lastSwing = null;
   turnDir = 0;
   drag = null;
   cancelCharge();
@@ -543,6 +550,9 @@ function accept(s, initial = false) {
     const key = s.code + '/' + s.holeIndex;
     if (sceneKey !== key) {
       sceneKey = key;
+      drag = null;
+      lastSwing = null;
+      turnDir = 0;
       $('holeScore').hidden = true;
       view.setCourse(theme, s.hole);
       const p = golfer() || s.hole.tee;
@@ -670,8 +680,26 @@ function canShoot() {
       !moving(p) &&
       !connectionLost &&
       !shotPending &&
+      !jumpPending &&
       (state.mode === 'simultaneous' || (state.activePlayerId === p.id && !state.players.some(moving))),
   );
+}
+function canJump() {
+  return state?.phase === 'playing' && golfer()?.canJump && !connectionLost && !jumpPending;
+}
+function jump() {
+  if (!canJump() || $('dialog').open) return;
+  if (shotPending) shotPending.jumpUntil = 0;
+  jumpPending = true;
+  updateHud();
+  once('jump', async () => {
+    try {
+      accept(await hub.invoke('Jump'));
+    } finally {
+      jumpPending = false;
+      updateHud();
+    }
+  });
 }
 function updateHud() {
   if (state?.phase !== 'playing') return;
@@ -687,11 +715,23 @@ function updateHud() {
           ? 'Du bist am Zug'
           : state.mode !== 'simultaneous' && active?.id !== p?.id
             ? (active?.name || 'Mitspieler') + ' ist am Zug'
-            : 'Kugel in Bewegung';
+            : lastSwing && performance.now() - lastSwing.time < 1100
+              ? 'Schwung · ' + lastSwing.percent + ' %'
+              : 'Kugel in Bewegung';
   $('strokes').textContent = (p?.strokes || 0) + ' ' + (p?.strokes === 1 ? 'Schlag' : 'Schläge');
-  $('shoot').disabled = !canShoot();
-  if ($('shoot').disabled) cancelCharge();
-  else $('chip').disabled = charging !== null;
+  const ready = canShoot();
+  if (!ready && (charging !== null || drag?.armed || chip)) cancelCharge();
+  const rolling =
+    p && !p.holed && moving(p) && (state.mode === 'simultaneous' || p.id === state.activePlayerId);
+  const wasRolling = shot.classList.contains('jumping');
+  shot.classList.toggle('jumping', !!rolling);
+  shot.disabled = !ready && !canJump();
+  $('chip').disabled = !ready || charging !== null || !!drag?.armed;
+  if (rolling) {
+    const text = canJump() ? 'Springen' : p.airborne || jumpPending ? 'In der Luft' : 'In Bewegung';
+    $('shootText').textContent = text;
+    shot.setAttribute('aria-label', text);
+  } else if (wasRolling) setChip(false);
 }
 function setChip(enabled) {
   chip = enabled;
@@ -701,41 +741,45 @@ function setChip(enabled) {
   $('shoot').setAttribute('aria-label', label);
 }
 function toggleChip() {
-  if (charging !== null || !canShoot() || $('dialog').open) return;
+  if (charging !== null || drag?.armed || !canShoot() || $('dialog').open) return;
   setChip(!chip);
 }
 $('chip').onclick = toggleChip;
 function cancelCharge() {
+  if (drag?.armed) drag = null;
   charging = null;
   chargePointer = null;
   audio.charge(0);
-  $('shoot').classList.remove('charging');
+  $('shoot').classList.remove('charging', 'swinging');
   $('powerBar').style.width = '0%';
   setChip(false);
   $('chip').disabled = !canShoot();
 }
 function startCharge() {
-  if (charging != null || !canShoot() || $('dialog').open) return;
+  if (charging != null || drag?.armed || !canShoot() || $('dialog').open) return;
+  if (drag) drag.playable = false;
   charging = performance.now();
   $('shoot').classList.add('charging');
   $('chip').disabled = true;
   $('notice').hidden = true;
 }
 const power = () => Math.min(1, 0.035 + Math.max(0, performance.now() - charging) / 1400);
-function fire() {
-  if (charging == null) return;
-  const strength = power();
+function fire(strength = power(), swing = false) {
+  if (!swing && charging == null) return;
   const method = chip ? 'Chip' : 'Shoot';
   cancelCharge();
-  if (!canShoot()) return;
-  view.strike?.();
-  shotPending = true;
+  if (!canShoot() || $('dialog').open) return;
+  lastSwing = swing ? { time: performance.now(), percent: Math.round(strength * 100) } : null;
+  view.strike?.(strength, swing);
+  const request = { method, jumpUntil: 0 };
+  shotPending = request;
   updateHud();
   once('shoot', async () => {
     try {
       accept(await hub.invoke(method, angle, strength));
+      if (shotPending === request && performance.now() < request.jumpUntil) jump();
     } finally {
-      shotPending = false;
+      if (shotPending === request) shotPending = null;
       updateHud();
     }
   });
@@ -744,6 +788,7 @@ const shot = $('shoot');
 shot.onpointerdown = (e) => {
   if (e.button !== 0 || charging !== null) return;
   e.preventDefault();
+  if (canJump()) return jump();
   startCharge();
   if (charging !== null) {
     chargePointer = e.pointerId;
@@ -772,14 +817,19 @@ function tick(now) {
   }
   const dt = Math.min(0.09, (now - lastTick) / 1000);
   lastTick = now;
-  angle += dt * turnDir * 1.35;
+  if (!drag?.armed) angle += dt * turnDir * 1.35;
   view.angle = angle;
   view.chip = chip;
-  view.charge = charging == null ? 0 : power();
+  view.swingPull = drag?.armed ? drag.pull : null;
+  view.charge = drag?.armed ? drag.preview(now) : charging == null ? 0 : power();
   view.enabled = canShoot();
   if (charging != null) audio.charge(view.charge);
   view.draw();
-  if (charging != null) {
+  if (drag?.armed) {
+    const pct = Math.round(100 * view.charge);
+    $('powerBar').style.width = (pct || Math.round(100 * drag.pull)) + '%';
+    $('shootText').textContent = pct ? 'Tempo · ' + pct + ' %' : '↑ Vorziehen';
+  } else if (charging != null) {
     const pct = Math.round(power() * 100);
     $('powerBar').style.width = pct + '%';
     $('shootText').textContent = (chip ? 'Lupfer · ' : '') + pct + ' %';
@@ -788,19 +838,42 @@ function tick(now) {
 }
 function bindCanvas(canvas) {
   canvas.onpointerdown = (e) => {
-    if (e.button !== 0 || drag) return;
-    drag = { id: e.pointerId, x: e.clientX, angle };
+    if (e.button !== 0 || drag || $('dialog').open || state?.phase !== 'playing') return;
+    e.preventDefault();
+    drag = new Swing(e, angle, canvas.clientHeight, canShoot() && charging == null);
     canvas.setPointerCapture(e.pointerId);
   };
+  function sample(e) {
+    if (drag?.id !== e.pointerId) return;
+    const armed = drag.armed;
+    if (!canShoot()) drag.playable = false;
+    const strength = drag.move(e);
+    angle = drag.angle;
+    if (!armed && drag.armed) {
+      turnDir = 0;
+      $('notice').hidden = true;
+      shot.classList.add('swinging', 'charging');
+      $('chip').disabled = true;
+    }
+    if (strength != null) fire(strength, true);
+  }
+  const cancel = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    if (drag.armed) cancelCharge();
+    drag = null;
+  };
   canvas.onpointermove = (e) => {
-    if (drag?.id === e.pointerId) angle = drag.angle + (e.clientX - drag.x) * 0.006;
+    if (drag?.id !== e.pointerId) return;
+    if (!(e.buttons & 1)) return cancel(e);
+    const samples = e.getCoalescedEvents?.();
+    if (samples?.length) for (const point of samples) sample(point);
+    else sample(e);
   };
-  const end = (e) => {
-    if (drag?.id === e.pointerId) drag = null;
+  canvas.onpointerup = (e) => {
+    if (drag?.armed) sample(e);
+    cancel(e);
   };
-  canvas.onpointerup = end;
-  canvas.onpointercancel = end;
-  canvas.onlostpointercapture = end;
+  canvas.onpointercancel = canvas.onlostpointercapture = cancel;
 }
 bindCanvas($('gameCanvas'));
 for (const [id, dir] of [
@@ -810,6 +883,7 @@ for (const [id, dir] of [
   const b = $(id);
   b.onpointerdown = (e) => {
     e.preventDefault();
+    if (drag?.armed) return;
     b.setPointerCapture(e.pointerId);
     angle += dir * 0.018;
     turnDir = dir;
@@ -828,10 +902,20 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (!e.repeat) toggleChip();
   }
-  if (e.key === 'Escape' && (chip || charging !== null)) cancelCharge();
+  if (e.key === 'Escape') {
+    if (drag?.armed || chip || charging !== null) cancelCharge();
+    drag = null;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
-    if (!e.repeat) startCharge();
+    if (!e.repeat) {
+      if (canJump()) jump();
+      // Remember a quick tap between putter contact and server confirmation.
+      // Only a new putt can accept this, never a ball already in flight.
+      else if (shotPending?.method === 'Shoot' && !moving(golfer()))
+        shotPending.jumpUntil = performance.now() + 200;
+      else startCharge();
+    }
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
@@ -846,10 +930,16 @@ window.addEventListener('keyup', (e) => {
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') turnDir = 0;
 });
-window.addEventListener('blur', () => {
+function resetInput() {
+  if (shotPending) shotPending.jumpUntil = 0;
   cancelCharge();
   turnDir = 0;
   drag = null;
+  updateHud();
+}
+window.addEventListener('blur', resetInput);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) resetInput();
 });
 async function boot() {
   $('createBtn').disabled = $('prev').disabled = $('next').disabled = true;

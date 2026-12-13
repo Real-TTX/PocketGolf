@@ -26,7 +26,8 @@ internal sealed class Golfer(string id, string name, string skin, bool isBot)
     {
         if (strength < .07f) return;
         float time = Math.Max(0, Clock - lag);
-        if (Impact is { } last && last.Time >= time && last.Strength > strength && kind != "reset") return;
+        if (Impact is { } last && last.Time >= time && last.Strength > strength &&
+            kind is not ("reset" or "launch")) return;
         var at = point ?? Center;
         Impact = new((Impact?.Seq ?? 0) + 1, kind, Math.Min(1, strength), at.X, at.Z, at.Y, time);
     }
@@ -224,6 +225,16 @@ internal static class BallPhysics
         foreach (var obstacle in hole.Obstacles)
             BounceObstacle(hole, ball, obstacle);
         BlockRampSides(hole, ball);
+    }
+
+    internal static void Jump(Hole hole, Golfer ball)
+    {
+        // A running jump keeps the heading and costs some of the remaining roll.
+        // Full hops clear a low rail, gentle putts only pop up a fraction as high.
+        var speed = ball.Velocity.Length();
+        var lift = hole.Chip.Lift * Math.Min(.72f, .36f + .045f * speed);
+        ball.Velocity *= 1 - Math.Min(.5f, 1.65f / speed);
+        Launch(ball, lift);
     }
 
     internal static void Launch(Golfer ball, float lift)

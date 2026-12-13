@@ -6,7 +6,7 @@ public sealed record BallImpact(int Seq, string Kind, float Strength, float X, f
 
 public sealed record PlayerSnapshot(string Id, string Name, string Skin, bool IsBot, float X, float Z,
     float Vx, float Vz, int Strokes, int Total, bool Holed, IReadOnlyList<int> Scores, int Wins, bool Capped,
-    float Y, float Vy, bool Phased, bool Airborne, BallImpact? Impact);
+    float Y, float Vy, bool Phased, bool Airborne, BallImpact? Impact, bool CanJump);
 
 public sealed record RoomSnapshot(string Code, string CourseId, string Mode, string Phase, string? HostId,
     string? ActivePlayerId, int HoleIndex, int HoleCount, Hole Hole, int MaxPlayers,
@@ -150,6 +150,19 @@ public sealed class GameRoom
         }
     }
 
+    public RoomSnapshot Jump(string playerId)
+    {
+        lock (_gate)
+        {
+            var p = Human(playerId);
+            // A 50 ms snapshot can still show a rolling ball after it has left a ramp,
+            // stopped or been holed. Never queue a late press for the next landing.
+            if (!CanJump(p)) return Read();
+            BallPhysics.Jump(Hole, p);
+            return Changed();
+        }
+    }
+
     public RoomSnapshot Tick(double elapsedSeconds)
     {
         lock (_gate)
@@ -233,6 +246,11 @@ public sealed class GameRoom
 
     private bool CanHit(Golfer p) => !p.Holed && !IsMoving(p) &&
         (_mode == "simultaneous" || _activeId == p.Id && !_turnInFlight && !_players.Any(IsMoving));
+
+    private bool CanJump(Golfer p) =>
+        _phase == "playing" && !_holeScored && !p.IsBot && !p.Holed &&
+        !p.Airborne && p.RouteProgress < 0 && p.Velocity != Vector2.Zero &&
+        (_mode == "simultaneous" || _activeId == p.Id && _turnInFlight);
 
     private static bool IsMoving(Golfer p) => p.RouteProgress >= 0 || p.Airborne || p.Velocity != Vector2.Zero;
 
@@ -341,5 +359,5 @@ public sealed class GameRoom
             p.Position.X, p.Position.Y, p.Velocity.X, p.Velocity.Y, p.Strokes,
             p.Scores.Sum() + (_holeScored ? 0 : p.Strokes), p.Holed,
             Array.AsReadOnly(p.Scores.ToArray()), p.Wins, p.Capped, p.Height, p.VerticalSpeed, p.PhaseSeconds > 0,
-            p.Airborne, p.Impact)).ToArray()), _winnerIds, _revision, _trackTime);
+            p.Airborne, p.Impact, CanJump(p))).ToArray()), _winnerIds, _revision, _trackTime);
 }

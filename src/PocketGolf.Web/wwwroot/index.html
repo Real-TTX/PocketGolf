@@ -135,7 +135,7 @@
     <section id="game" hidden aria-label="Golfbahn" tabindex="-1">
       <canvas
         id="gameCanvas"
-        aria-label="3D-Minigolfbahn. Mit Pfeiltasten zielen, J für einen Lupfer, Leertaste zum Aufladen halten und loslassen."
+        aria-label="3D-Minigolfbahn. Zum Zielen seitlich ziehen oder Pfeiltasten drücken. Linke Maustaste auf der Bahn halten, zum Ausholen nach unten ziehen und nach oben schlagen. Je schneller, desto stärker. Alternativ im Stand Leertaste halten und loslassen. Wenn die Kugel rollt, mit Leertaste springen. J für einen Lupfer."
       ></canvas>
       <div id="holeScore" role="status" hidden></div>
       <div class="gamebar">
@@ -183,8 +183,15 @@
           <button id="left" type="button" class="aimBtn" aria-label="Nach links zielen">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
           </button>
-          <button id="shoot" type="button" class="charge" aria-label="Schlag aufladen">
-            <b id="shootText">Schlag aufladen</b>
+          <button id="shoot" type="button" class="charge" aria-label="Schlag aufladen" aria-keyshortcuts="Space">
+            <span class="shot-label">
+              <svg class="jump-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 8 6-5 6 5M3 16v-4m18 4v-4M6 22h12" />
+                <circle cx="12" cy="14" r="4" fill="currentColor" />
+              </svg>
+              <b id="shootText">Schlag aufladen</b>
+            </span>
+            <span class="gesture-tip" aria-hidden="true">Auf der Bahn <i>↓</i> zurück <i>↑</i> vor</span>
             <span class="meter" aria-hidden="true"><i id="powerBar"></i></span>
           </button>
           <button id="right" type="button" class="aimBtn" aria-label="Nach rechts zielen">
@@ -204,8 +211,18 @@
             <kbd aria-hidden="true">J</kbd>
           </button>
           <div class="keyhint" aria-hidden="true">
-            <span><kbd>←</kbd><kbd>→</kbd> Zielen</span>
-            <span><kbd>Leertaste</kbd> Halten</span>
+            <span class="mouse-hint">
+              <svg viewBox="0 0 22 26">
+                <rect x="3" y="1.5" width="16" height="23" rx="8" />
+                <path d="M3 11h16M11 2v9" />
+                <path fill="currentColor" stroke="none" d="M10 3v7H4Q4 4 10 3Z" />
+              </svg>
+              Maus halten
+              <kbd>↓</kbd> zurück
+              <kbd>↑</kbd> vor
+            </span>
+            <span class="speed-hint">Schneller vorziehen für mehr Kraft</span>
+            <span class="space-hint"><kbd>Leertaste</kbd> Beim Rollen springen</span>
           </div>
         </div>
       </div>

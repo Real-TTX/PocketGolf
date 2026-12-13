@@ -275,9 +275,9 @@ export class CourseView {
     }
     this.balls.clear();
   }
-  strike() {
+  strike(strength, swing) {
     this.strikeAt = performance.now();
-    this.putter.strike(this.strikeAt);
+    this.putter.strike(this.strikeAt, strength, swing);
   }
   frame(snapshot, id, angle, enabled) {
     const hits = this.preview ? [] : contacts(this.state, snapshot);
@@ -457,7 +457,7 @@ export class CourseView {
   }
   placeTags() {
     const occupied = [];
-    const visible = this.balls.size > 1 && !this.charge && this.followSpeed < 0.31;
+    const visible = this.balls.size > 1 && !this.charge && this.swingPull == null && this.followSpeed < 0.31;
     const active = this.state?.activePlayerId;
     const compact = this.width < 650;
     const items = [...this.balls.values()];
@@ -590,7 +590,8 @@ export class CourseView {
         pos.z + dz * lead + p.vz * 0.085,
       );
       lens =
-        (portrait ? 51 : 44) + (this.reduced ? 0 : moving * 5.7 + release * 2.7 - 2.1 * (this.charge || 0));
+        (portrait ? 51 : 44) +
+        (this.reduced ? 0 : moving * 5.7 + release * 2.7 - 2.1 * (this.swingPull ?? this.charge ?? 0));
     }
     const ease = this.snapCamera || this.preview ? 1 : 1 - Math.exp(-10 * dt);
     this.camera.position.lerp(this.desired, ease);

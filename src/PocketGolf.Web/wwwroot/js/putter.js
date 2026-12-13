@@ -150,10 +150,13 @@ export class Putter {
     this.pull = 0;
     this.root.visible = this.guide.visible = false;
   }
-  strike(now) {
+  strike(now, strength = 1, swing = false) {
     if (!this.root.visible) return;
     this.released = now;
     this.back = this.head.position.z;
+    this.finish = 0.24 + strength * 0.89;
+    this.duration = (swing ? 200 : 245) + 60 * (0.55 - strength);
+    this.pull = 0;
   }
   // Preview only the free flight. Hazards, other balls and subsequent skips still
   // require judgement. The launch parameters come from the server's course card.
@@ -203,14 +206,14 @@ export class Putter {
     this.dashes.instanceMatrix.needsUpdate = true;
   }
   update(view, own, dt, now, time) {
-    const swing = this.released != null && now - this.released < 240;
+    const swing = this.released != null && now - this.released < this.duration;
     this.guide.visible = !!(own?.root.visible && view.enabled && !swing);
     this.root.visible = !view.overhead && !!own && (swing || this.guide.visible);
     if (swing) {
-      const t = clamp((now - this.released) / 240, 0, 1);
-      this.head.position.z = T.MathUtils.lerp(this.back, -0.9, 1 - Math.pow(1 - t, 5));
-      this.head.position.y = 0.48 * t * t;
-      this.head.rotation.x = -0.37 * t;
+      const t = clamp((now - this.released) / this.duration, 0, 1);
+      this.head.position.z = T.MathUtils.lerp(this.back, -this.finish, 1 - Math.pow(1 - t, 5));
+      this.head.position.y = this.finish * 0.5 * t * t;
+      this.head.rotation.x = -this.finish * 0.4 * t;
       this.head.scale.setScalar(0.85 * (1 - T.MathUtils.smoothstep(t, 0.53, 1)));
       return;
     }
@@ -222,7 +225,9 @@ export class Putter {
     this.root.position.copy(pos);
     this.root.rotation.y = yaw;
     const power = view.charge || 0;
-    this.pull = T.MathUtils.lerp(this.pull, power, 1 - Math.exp(-22 * dt));
+    // The mouse controls club position directly. Forward speed controls the
+    // impulse independently, so pausing at the back cannot charge a shot.
+    this.pull = view.swingPull ?? T.MathUtils.lerp(this.pull, power, 1 - Math.exp(-22 * dt));
     const offset = 0.72 + this.pull * 0.84;
     this.head.position.z = offset;
     this.head.position.y =

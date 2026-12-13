@@ -19,6 +19,7 @@ public sealed class GolfHub(RoomRegistry rooms) : Hub
         Run(() => rooms.Act(Context.ConnectionId, (room, id) => room.Shoot(id, angle, power)));
     public RoomSnapshot Chip(double angle, double power) =>
         Run(() => rooms.Act(Context.ConnectionId, (room, id) => room.Shoot(id, angle, power, chip: true)));
+    public RoomSnapshot Jump() => Run(() => rooms.Act(Context.ConnectionId, (room, id) => room.Jump(id)));
     public RoomSnapshot SetSkin(string skin) =>
         Run(() => rooms.Act(Context.ConnectionId, (room, id) => room.SetSkin(id, skin)));
     public void Leave() => rooms.Leave(Context.ConnectionId);

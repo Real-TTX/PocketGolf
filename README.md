@@ -16,9 +16,14 @@ Multiplayer-Minigolf im Browser für [MatGame](https://github.com/Real-TTX/MatGa
 
 Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beiden ersten Modi mit null Bots starten. Nach zwölf Schlägen endet die Bahn für die betreffende Kugel. Nach einem Verbindungsabbruch bleibt der Platz für 60 Sekunden reserviert.
 
-**Steuerung.** Auf der Bahn waagerecht ziehen, die Pfeiltasten drücken oder die Pfeile neben dem Schlagknopf antippen. Leertaste oder Schlagknopf halten und zum Schlagen loslassen. Über **Übersicht** lässt sich die Bahn von oben betrachten.
+### Steuerung
 
-Beim Aufladen holt der Putter aus. Der Ring um die Kugel zeigt die Stärke, die gestrichelte Linie die Richtung. Mit **Esc** kannst du das Aufladen abbrechen. Namensschilder der Mitspieler blenden sich beim Zielen mit aufgeladenem Schläger aus. Über das Lautsprechersymbol kannst du die Spielgeräusche ausschalten. Der Browser merkt sich die Einstellung.
+- **Zielen** geht mit seitlichem Ziehen auf der Bahn, den Pfeiltasten oder den Pfeilen neben dem Schlagknopf. Die gestrichelte Linie zeigt die Richtung.
+- **Schwingen** funktioniert mit der linken Maustaste oder per Touch. Halte auf der Bahn gedrückt, ziehe nach unten zum Ausholen und dann zügig zurück zum Ausgangspunkt. Beim Ausholen rastet die Zielrichtung ein. Der Putter trifft beim Vorziehen automatisch. Je schneller du kurz vor dem Treffer vorziehst, desto stärker wird der Schlag. Mit **Esc** oder durch Loslassen vor dem Treffer brichst du ab.
+- **Springen** kannst du während des Rollens mit der **Leertaste** oder der Taste **Springen**. Das kostet etwas Schwung und keinen zusätzlichen Schlag. Rollt die Kugel nach der Landung weiter, kannst du erneut springen. Im Duell und im Zugmodus darf nur der aktive Spieler springen.
+- **Im Stand** kannst du auch die **Leertaste** oder den Schlagknopf halten und zum Schlagen loslassen. Der Ring um die Kugel zeigt die Stärke. **Esc** bricht das Aufladen ab.
+
+Über **Übersicht** lässt sich die Bahn von oben betrachten. Über das Lautsprechersymbol kannst du die Spielgeräusche ausschalten. Der Browser merkt sich die Einstellung.
 
 ### Lupfer und Bandenschläge
 
