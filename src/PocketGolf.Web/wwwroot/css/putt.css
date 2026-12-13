@@ -765,6 +765,19 @@ dialog::backdrop {
   outline: 3px solid var(--hud-white);
   outline-offset: 3px;
 }
+#game #captureMouse {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  padding: 12px 19px;
+  background: var(--hud-lime);
+  color: var(--hud-ink);
+  border-radius: 12px;
+  box-shadow: var(--hud-shadow);
+}
 .gamebar,
 .gamebottom {
   position: absolute;
@@ -1106,9 +1119,7 @@ dialog::backdrop {
 .gamebottom:not(:has(.jumping)) .space-hint,
 .gamebottom:has(.swinging) .camera-hint,
 .gamebottom:not(:has(.swinging)) .speed-hint,
-#game:has(#cam:is([hidden], [aria-pressed='true'])) :is(.lock-hint, .zoom-hint),
-#game.mouse-locked .lock-hint,
-#game:not(.mouse-locked) .unlock-hint {
+#game:has(#cam:is([hidden], [aria-pressed='true'])) .zoom-hint {
   display: none;
 }
 .speed-hint {
@@ -1116,7 +1127,7 @@ dialog::backdrop {
   line-height: 20px;
 }
 .gamebottom:has(.jumping:enabled) .space-hint kbd,
-.unlock-hint kbd {
+.menu-hint kbd {
   background: #8cf7ee;
   color: var(--hud-ink);
   text-shadow: none;
@@ -1162,6 +1173,14 @@ dialog::backdrop {
 @media (max-width: 1140px), (pointer: coarse) {
   .keyhint {
     display: none;
+  }
+  #game.mouse-locked #gameMenu svg {
+    display: none;
+  }
+  #game.mouse-locked #gameMenu::before {
+    content: 'Esc';
+    color: var(--hud-lime);
+    font-size: 12px;
   }
   #game .charge:enabled:not(.charging, .jumping) {
     gap: 2px;
@@ -1479,8 +1498,31 @@ body:has(#result:not([hidden])) .topbar,
   border-color: var(--lime);
   background: #d7fa6617;
 }
-#game:not([hidden]) ~ dialog button:hover {
+#game:not([hidden]) ~ dialog button:not(.primary):hover {
   background: #d7fa6624;
+}
+#game:not([hidden]) ~ dialog #dialogBody > #resumeGame {
+  margin: 0 0 12px;
+  font: italic 800 24px/1 var(--display);
+  text-transform: uppercase;
+  background: var(--lime);
+  color: #142e29;
+  box-shadow: inset 0 -3px #a5cd43;
+}
+#game:not([hidden]) ~ dialog #resumeGame:hover {
+  background: #e1ff80;
+}
+.menu-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.menu-options .secondary {
+  min-height: 42px;
+  padding: 8px 4px;
+}
+.menu-options > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 #game:not([hidden]) ~ dialog #dialogBody > p {
   margin: 16px 0 0;

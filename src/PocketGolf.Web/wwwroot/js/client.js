@@ -5,6 +5,7 @@ import { CourseView, skins } from './course.js';
 import { PlanView } from './plan.js';
 import { Swing } from './swing.js';
 import { MouseLook } from './orbit.js';
+import { CameraLock } from './camera-lock.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = createAudio();
@@ -64,6 +65,8 @@ let catalog,
   hub = null,
   connecting = null;
 let view,
+  cameraLock,
+  returnToMenu = false,
   sceneKey = '',
   angle = -Math.PI / 2,
   chip = false,
@@ -126,26 +129,44 @@ async function once(key, action) {
 }
 function showDialog(title, children) {
   releaseMouse();
+  if (shotPending) shotPending.jumpUntil = 0;
   cancelCharge();
   turnDir = 0;
   drag = null;
+  if (!$('dialog').open) returnToMenu = false;
   $('dialogTitle').textContent = title;
   $('dialogBody').replaceChildren(...children);
   if (!$('dialog').open) $('dialog').showModal();
 }
-$('closeDialog').onclick = () => $('dialog').close();
+function resumeGame() {
+  $('dialog').close();
+  $('game').focus({ preventScroll: true });
+  captureMouse(true);
+}
+function dismissDialog() {
+  if (state?.phase !== 'playing' || connectionLost) return $('dialog').close();
+  if (returnToMenu) return gameMenu();
+  resumeGame();
+}
+$('closeDialog').onclick = dismissDialog;
+$('dialog').addEventListener('cancel', (ev) => {
+  if (state?.phase !== 'playing' || connectionLost) return;
+  // The same native Escape that unlocks the cursor may also cancel a dialog.
+  ev.preventDefault();
+  if (!$('resumeGame')) dismissDialog();
+});
 $('dialog').addEventListener('click', (ev) => {
   if (ev.target === $('dialog')) {
     const r = $('dialog').getBoundingClientRect();
     if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)
-      $('dialog').close();
+      dismissDialog();
   }
 });
 function help() {
   const list = elem('ol', null, 'instruction');
   for (const sentence of [
     'Bewege die Maus ohne Klick, um die Kugel zu umkreisen und zu zielen. Hoch und runter ändert den Blickwinkel. Zoome mit dem Mausrad. Ein Klick aufs Rad setzt Zoom und Neigung zurück.',
-    'Mit F kannst du über den Bildschirmrand hinaus drehen. Esc gibt den Mauszeiger frei. Halte Umschalt, um ihn ohne Drehen zu bewegen.',
+    'Die Kamera übernimmt die Maus beim Start. Esc öffnet das Spielmenü und gibt die Maus frei. Mit „Weiterspielen“ steuerst du wieder die Kamera.',
     'Halte die linke Maustaste, um die Richtung festzulegen. Ziehe nach unten zum Ausholen und dann wieder hoch. Je schneller du vorziehst, desto stärker schlägst du. Auf dem Touchscreen ziehst du zum Zielen seitwärts und zum Schlagen zurück und vor.',
     'Drücke die Leertaste oder tippe auf „Springen“, während deine Kugel rollt. Der Sprung kostet etwas Schwung und zählt nicht als neuer Schlag.',
     'Im Stand kannst du alternativ die Leertaste oder den Schlagknopf halten und zum Schlagen loslassen. Esc bricht ab.',
@@ -413,6 +434,7 @@ async function connect() {
         connectionLost = false;
         try {
           if (state) await resume(state.code);
+          captureMouse();
           toast('Wieder verbunden.');
         } catch (e) {
           report(e);
@@ -430,6 +452,7 @@ async function connect() {
               await connect();
               await resume(state.code);
               $('dialog').close();
+              captureMouse();
             });
           const exit = elem('button', 'Zum Clubhaus', 'linkbtn');
           exit.onclick = clearRoom;
@@ -543,6 +566,17 @@ function accept(s, initial = false) {
     if (!view) {
       try {
         view = new CourseView($('gameCanvas'));
+        cameraLock = new CameraLock(
+          $('gameCanvas'),
+          () => {
+            if (onCourse()) gameMenu();
+          },
+          (fromClick) => {
+            if (!onCourse() || view.overhead) return;
+            if (!fromClick) $('captureMouse').hidden = false;
+            else toast('Mausfang nicht verfügbar. Du kannst im Spielfeld weiter zielen.');
+          },
+        );
       } catch {
         const old = $('gameCanvas'),
           fresh = old.cloneNode(false);
@@ -559,6 +593,7 @@ function accept(s, initial = false) {
       if (!sceneKey && view.orbit) {
         view.orbit.reset();
         setOverview(false);
+        captureMouse();
       }
       sceneKey = key;
       drag = null;
@@ -671,15 +706,46 @@ function scoreTable() {
   return scroll;
 }
 $('scores').onclick = () => showDialog('Spielstand', [scoreTable()]);
-$('gameMenu').onclick = () => {
-  const instruction = elem('button', 'Spielanleitung', 'secondary'),
-    kit = elem('button', 'Meine Kugel', 'secondary'),
-    exit = elem('button', 'Runde verlassen', 'linkbtn');
-  instruction.onclick = help;
-  kit.onclick = wardrobe;
+function gameMenu() {
+  returnToMenu = false;
+  const resume = elem('button', 'Weiterspielen', 'primary');
+  resume.id = 'resumeGame';
+  resume.onclick = () => {
+    if (view.orbit && view.overhead) setOverview(false);
+    resumeGame();
+  };
+  const options = elem('div', null, 'menu-options');
+  function option(label, action) {
+    const b = elem('button', label, 'secondary');
+    b.onclick = action;
+    options.append(b);
+    return b;
+  }
+  function panel(label, open) {
+    option(label, () => {
+      returnToMenu = true;
+      open();
+    });
+  }
+  panel('Spielstand', () => $('scores').click());
+  if (view.orbit)
+    option(view.overhead ? 'Kugelkamera' : 'Übersicht', () => {
+      setOverview(!view.overhead);
+      resumeGame();
+    });
+  panel('Meine Kugel', wardrobe);
+  panel('Spielanleitung', help);
+  const soundLabel = () => (audio.enabled ? 'Ton ausschalten' : 'Ton einschalten');
+  const sound = option(soundLabel(), () => {
+    $('sound').click();
+    sound.textContent = soundLabel();
+  });
+  const exit = elem('button', 'Runde verlassen', 'linkbtn');
   exit.onclick = () => once('leave', leave);
-  showDialog('Spielmenü', [instruction, kit, exit]);
-};
+  showDialog('Spielmenü', [resume, options, exit]);
+  resume.focus({ preventScroll: true });
+}
+$('gameMenu').onclick = gameMenu;
 function moving(p) {
   return p.airborne || Math.hypot(p.vx, p.vz) > 0.0001 || Math.abs(p.vy || 0) > 0.0001;
 }
@@ -849,25 +915,26 @@ function tick(now) {
   animation = requestAnimationFrame(tick);
 }
 const onCourse = () => state?.phase === 'playing' && !connectionLost && !$('dialog').open;
-const locked = () => document.pointerLockElement === $('gameCanvas');
+const locked = () => cameraLock?.locked ?? false;
 
 function releaseMouse() {
   mouse.reset();
-  if (locked()) document.exitPointerLock();
+  $('captureMouse').hidden = true;
+  cameraLock?.release();
 }
 
-async function toggleLock() {
-  if (locked()) return releaseMouse();
-  if (!onCourse() || drag || charging !== null || view.overhead) return;
-  try {
-    await $('gameCanvas').requestPointerLock();
-  } catch {
-    toast('Mausfang nicht verfügbar. Du kannst im Spielfeld weiter zielen.');
-  }
+function captureMouse(fromClick = false) {
+  if (!onCourse() || view.overhead || !matchMedia('(pointer: fine)').matches) return;
+  mouse.reset();
+  $('captureMouse').hidden = true;
+  cameraLock?.request(fromClick);
 }
+$('captureMouse').onclick = () => {
+  $('game').focus({ preventScroll: true });
+  captureMouse(true);
+};
 
 document.addEventListener('pointerlockchange', () => {
-  if (locked() && (!onCourse() || view.overhead)) return releaseMouse();
   $('game').classList.toggle('mouse-locked', locked());
   mouse.reset();
   if (drag) {
@@ -896,6 +963,10 @@ function bindCanvas(canvas) {
     }
     if (e.button !== 0) return;
     e.preventDefault();
+    if (e.pointerType === 'mouse') {
+      if (!$('captureMouse').hidden) return captureMouse(true);
+      if (cameraLock?.pending) return;
+    }
     drag = new Swing(e, angle, canvas.clientHeight, canShoot() && charging == null, locked());
     if (drag.mouse) turnDir = 0;
     if (!drag.locked) canvas.setPointerCapture(e.pointerId);
@@ -921,6 +992,7 @@ function bindCanvas(canvas) {
   };
   canvas.onpointermove = (e) => {
     if (!drag && e.pointerType === 'mouse' && onCourse()) {
+      if (!$('captureMouse').hidden || cameraLock?.pending) return;
       const motion = mouse.move(e, locked());
       if (motion && charging == null) {
         angle += motion.yaw;
@@ -963,21 +1035,20 @@ function setOverview(enabled) {
   $('cam').setAttribute('aria-pressed', String(view.overhead));
   $('camText').textContent = view.overhead ? 'Kugelkamera' : 'Übersicht';
 }
-$('cam').onclick = () => setOverview(!view.overhead);
+$('cam').onclick = () => {
+  setOverview(!view.overhead);
+  captureMouse(true);
+};
 window.addEventListener('keydown', (e) => {
   if (state?.phase !== 'playing' || $('dialog').open || e.altKey || e.ctrlKey || e.metaKey) return;
-  if (e.code === 'KeyF') {
-    e.preventDefault();
-    if (!e.repeat) toggleLock();
-  }
   if (e.code === 'KeyJ') {
     e.preventDefault();
     if (!e.repeat) toggleChip();
   }
   if (e.key === 'Escape') {
-    releaseMouse();
-    if (drag?.armed || chip || charging !== null) cancelCharge();
-    drag = null;
+    e.preventDefault();
+    if (!e.repeat && onCourse()) gameMenu();
+    return;
   }
   if (e.code === 'Space') {
     e.preventDefault();
@@ -1004,6 +1075,7 @@ window.addEventListener('keyup', (e) => {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') turnDir = 0;
 });
 function resetInput() {
+  if (onCourse() && (cameraLock?.active || cameraLock?.pending)) return gameMenu();
   releaseMouse();
   if (shotPending) shotPending.jumpUntil = 0;
   cancelCharge();

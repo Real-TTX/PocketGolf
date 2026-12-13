@@ -135,8 +135,9 @@
     <section id="game" hidden aria-label="Golfbahn" tabindex="-1">
       <canvas
         id="gameCanvas"
-        aria-label="3D-Minigolfbahn. Zum Drehen und Zielen die Maus frei bewegen. Mit dem Mausrad zoomen. Mit F endlos drehen, mit Esc die Maus freigeben. Für den Schlag die linke Maustaste halten, nach unten ausholen und nach oben schlagen. Je schneller, desto stärker. Auf dem Touchscreen zum Zielen seitlich wischen. Mit der Tastatur per Pfeiltasten zielen, im Stand Leertaste halten und loslassen. Beim Rollen mit Leertaste springen. J für einen Lupfer."
+        aria-label="3D-Minigolfbahn. Die Kamera übernimmt die Maus automatisch. Zum Drehen und Zielen die Maus bewegen. Mit dem Mausrad zoomen. Esc öffnet das Spielmenü und gibt die Maus frei. Für den Schlag die linke Maustaste halten, nach unten ausholen und nach oben schlagen. Je schneller, desto stärker. Auf dem Touchscreen zum Zielen seitlich wischen. Mit der Tastatur per Pfeiltasten zielen, im Stand Leertaste halten und loslassen. Beim Rollen mit Leertaste springen. J für einen Lupfer."
       ></canvas>
+      <button id="captureMouse" type="button" hidden>Zum Steuern ins Spielfeld klicken</button>
       <div id="holeScore" role="status" hidden></div>
       <div class="gamebar">
         <div class="gamebadge">
@@ -169,7 +170,7 @@
               <path class="soundoff" d="m16 9 5 6m0-6-5 6" />
             </svg>
           </button>
-          <button type="button" id="gameMenu" aria-label="Spielmenü öffnen" title="Spielmenü">
+          <button type="button" id="gameMenu" aria-label="Spielmenü öffnen" aria-keyshortcuts="Escape" title="Spielmenü (Esc)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
         </div>
@@ -227,8 +228,7 @@
             </span>
             <span class="speed-hint">Schneller vorziehen für mehr Kraft</span>
             <span class="space-hint"><kbd>Leertaste</kbd> Beim Rollen springen</span>
-            <span class="lock-hint"><kbd>F</kbd> Endlos drehen</span>
-            <span class="unlock-hint"><kbd>Esc</kbd> Maus freigeben</span>
+            <span class="menu-hint"><kbd>Esc</kbd> Spielmenü</span>
           </div>
         </div>
       </div>
