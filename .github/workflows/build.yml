@@ -18,7 +18,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet test PocketGolf/PocketGolf.slnx -c Release
-      - run: node --test PocketGolf/tests/browser/swing.test.mjs
+      - run: node --test PocketGolf/tests/browser/*.test.mjs
       - name: Check browser modules
         shell: bash
         run: |

@@ -4,9 +4,11 @@ import { looks } from './world.js';
 import { CourseView, skins } from './course.js';
 import { PlanView } from './plan.js';
 import { Swing } from './swing.js';
+import { MouseLook } from './orbit.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = createAudio();
+const mouse = new MouseLook();
 function soundButton() {
   $('sound').setAttribute('aria-pressed', String(audio.enabled));
   $('sound').title = audio.enabled ? 'Ton ausschalten' : 'Ton einschalten';
@@ -123,6 +125,7 @@ async function once(key, action) {
   }
 }
 function showDialog(title, children) {
+  releaseMouse();
   cancelCharge();
   turnDir = 0;
   drag = null;
@@ -141,8 +144,9 @@ $('dialog').addEventListener('click', (ev) => {
 function help() {
   const list = elem('ol', null, 'instruction');
   for (const sentence of [
-    'Ziehe auf der Bahn seitwärts zum Zielen oder benutze die Pfeile.',
-    'Halte die linke Maustaste, ziehe nach unten und dann wieder hoch. Der Putter trifft beim Vorziehen. Je schneller du ihn vorziehst, desto stärker schlägst du. Das geht auch mit dem Finger.',
+    'Bewege die Maus ohne Klick, um die Kugel zu umkreisen und zu zielen. Hoch und runter ändert den Blickwinkel. Zoome mit dem Mausrad. Ein Klick aufs Rad setzt Zoom und Neigung zurück.',
+    'Mit F kannst du über den Bildschirmrand hinaus drehen. Esc gibt den Mauszeiger frei. Halte Umschalt, um ihn ohne Drehen zu bewegen.',
+    'Halte die linke Maustaste, um die Richtung festzulegen. Ziehe nach unten zum Ausholen und dann wieder hoch. Je schneller du vorziehst, desto stärker schlägst du. Auf dem Touchscreen ziehst du zum Zielen seitwärts und zum Schlagen zurück und vor.',
     'Drücke die Leertaste oder tippe auf „Springen“, während deine Kugel rollt. Der Sprung kostet etwas Schwung und zählt nicht als neuer Schlag.',
     'Im Stand kannst du alternativ die Leertaste oder den Schlagknopf halten und zum Schlagen loslassen. Esc bricht ab.',
     'Mit J oder „Lupfer“ spielst du den nächsten Schlag im Bogen. Ein zweiter Tipp schaltet zurück zum Putt.',
@@ -348,6 +352,7 @@ async function authenticate() {
   accountInfo();
 }
 function clearRoom() {
+  releaseMouse();
   audio.reset();
   clearTimeout(scoreTimer);
   resultAt = 0;
@@ -398,6 +403,7 @@ async function connect() {
       });
       hub.onreconnecting(() => {
         connectionLost = true;
+        releaseMouse();
         audio.reset();
         cancelCharge();
         updateHud();
@@ -549,6 +555,11 @@ function accept(s, initial = false) {
     }
     const key = s.code + '/' + s.holeIndex;
     if (sceneKey !== key) {
+      mouse.reset();
+      if (!sceneKey && view.orbit) {
+        view.orbit.reset();
+        setOverview(false);
+      }
       sceneKey = key;
       drag = null;
       lastSwing = null;
@@ -580,6 +591,7 @@ function accept(s, initial = false) {
       animation = requestAnimationFrame(tick);
     }
   } else if (s.phase === 'finished') {
+    releaseMouse();
     // The final putt and the final scoreboard arrive in one server snapshot.
     // Keep drawing the cup celebration before covering it with the result.
     if (previous && animation && view && s.players.every((p) => p.holed)) {
@@ -817,7 +829,7 @@ function tick(now) {
   }
   const dt = Math.min(0.09, (now - lastTick) / 1000);
   lastTick = now;
-  if (!drag?.armed) angle += dt * turnDir * 1.35;
+  if (!drag?.armed && !drag?.mouse) angle += dt * turnDir * 1.35;
   view.angle = angle;
   view.chip = chip;
   view.swingPull = drag?.armed ? drag.pull : null;
@@ -836,12 +848,57 @@ function tick(now) {
   }
   animation = requestAnimationFrame(tick);
 }
+const onCourse = () => state?.phase === 'playing' && !connectionLost && !$('dialog').open;
+const locked = () => document.pointerLockElement === $('gameCanvas');
+
+function releaseMouse() {
+  mouse.reset();
+  if (locked()) document.exitPointerLock();
+}
+
+async function toggleLock() {
+  if (locked()) return releaseMouse();
+  if (!onCourse() || drag || charging !== null || view.overhead) return;
+  try {
+    await $('gameCanvas').requestPointerLock();
+  } catch {
+    toast('Mausfang nicht verfügbar. Du kannst im Spielfeld weiter zielen.');
+  }
+}
+
+document.addEventListener('pointerlockchange', () => {
+  if (locked() && (!onCourse() || view.overhead)) return releaseMouse();
+  $('game').classList.toggle('mouse-locked', locked());
+  mouse.reset();
+  if (drag) {
+    cancelCharge();
+    drag = null;
+  }
+});
+
 function bindCanvas(canvas) {
+  canvas.onpointerleave = () => mouse.reset();
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!onCourse() || view.overhead || e.ctrlKey || e.metaKey || !e.deltaY) return;
+      e.preventDefault();
+      if (!drag) view.orbit.wheel(e.deltaY, e.deltaMode);
+    },
+    { passive: false },
+  );
   canvas.onpointerdown = (e) => {
-    if (e.button !== 0 || drag || $('dialog').open || state?.phase !== 'playing') return;
+    if (drag || !onCourse()) return;
+    if (e.button === 1 && !view.overhead) {
+      e.preventDefault();
+      view.orbit.reset();
+      return;
+    }
+    if (e.button !== 0) return;
     e.preventDefault();
-    drag = new Swing(e, angle, canvas.clientHeight, canShoot() && charging == null);
-    canvas.setPointerCapture(e.pointerId);
+    drag = new Swing(e, angle, canvas.clientHeight, canShoot() && charging == null, locked());
+    if (drag.mouse) turnDir = 0;
+    if (!drag.locked) canvas.setPointerCapture(e.pointerId);
   };
   function sample(e) {
     if (drag?.id !== e.pointerId) return;
@@ -863,15 +920,24 @@ function bindCanvas(canvas) {
     drag = null;
   };
   canvas.onpointermove = (e) => {
+    if (!drag && e.pointerType === 'mouse' && onCourse()) {
+      const motion = mouse.move(e, locked());
+      if (motion && charging == null) {
+        angle += motion.yaw;
+        if (!view.overhead) view.orbit.turn(motion.pitch);
+      }
+      return;
+    }
     if (drag?.id !== e.pointerId) return;
     if (!(e.buttons & 1)) return cancel(e);
-    const samples = e.getCoalescedEvents?.();
+    const samples = drag.locked ? null : e.getCoalescedEvents?.();
     if (samples?.length) for (const point of samples) sample(point);
     else sample(e);
   };
   canvas.onpointerup = (e) => {
-    if (drag?.armed) sample(e);
+    if (drag?.armed && !drag.locked) sample(e);
     cancel(e);
+    if (e.pointerType === 'mouse') mouse.move(e, locked());
   };
   canvas.onpointercancel = canvas.onlostpointercapture = cancel;
 }
@@ -883,26 +949,33 @@ for (const [id, dir] of [
   const b = $(id);
   b.onpointerdown = (e) => {
     e.preventDefault();
-    if (drag?.armed) return;
+    if (drag?.armed || drag?.mouse) return;
     b.setPointerCapture(e.pointerId);
     angle += dir * 0.018;
     turnDir = dir;
   };
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => (turnDir = 0);
 }
-$('cam').onclick = () => {
-  view.overhead = !view.overhead;
+function setOverview(enabled) {
+  releaseMouse();
+  view.overhead = enabled;
   view.snapCamera = true;
   $('cam').setAttribute('aria-pressed', String(view.overhead));
   $('camText').textContent = view.overhead ? 'Kugelkamera' : 'Übersicht';
-};
+}
+$('cam').onclick = () => setOverview(!view.overhead);
 window.addEventListener('keydown', (e) => {
   if (state?.phase !== 'playing' || $('dialog').open || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'KeyF') {
+    e.preventDefault();
+    if (!e.repeat) toggleLock();
+  }
   if (e.code === 'KeyJ') {
     e.preventDefault();
     if (!e.repeat) toggleChip();
   }
   if (e.key === 'Escape') {
+    releaseMouse();
     if (drag?.armed || chip || charging !== null) cancelCharge();
     drag = null;
   }
@@ -931,6 +1004,7 @@ window.addEventListener('keyup', (e) => {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') turnDir = 0;
 });
 function resetInput() {
+  releaseMouse();
   if (shotPending) shotPending.jumpUntil = 0;
   cancelCharge();
   turnDir = 0;

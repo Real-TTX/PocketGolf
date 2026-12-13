@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Swing } from '../../src/PocketGolf.Web/wwwroot/js/swing.js';
 
 function pointer(y, time, x = 0, id = 1) {
-  return { clientX: x, clientY: y, timeStamp: time, pointerId: id };
+  return { clientX: x, clientY: y, timeStamp: time, pointerId: id, pointerType: 'touch' };
 }
 
 function stroke(distance, duration, steps, wait = 0, scale = 1) {
@@ -58,7 +58,7 @@ test('jitter, an upward swipe, or a partial backswing never fire', () => {
   assert.ok(s.armed && !s.struck);
 });
 
-test('horizontal aim is retained during a swing, and contact fires once before release', () => {
+test('horizontal touch aim is retained during a swing, and contact fires once before release', () => {
   const s = new Swing(pointer(0, 0), 0.3, 800, true);
   s.move(pointer(1, 20, 50));
   s.move(pointer(3, 40, 100));
@@ -96,4 +96,36 @@ test('duplicate timestamps remain finite with coalesced inputs', () => {
   s.move(pointer(130, 23));
   s.move(pointer(110, 23));
   assert.equal(s.move(pointer(0, 23)), 1);
+});
+
+test('mouse heading locks on press, even before the backswing starts', () => {
+  const mouse = (y, t, x) => ({ ...pointer(y, t, x), pointerType: 'mouse' });
+  const s = new Swing(mouse(0, 0, 0), 0.3, 800, true);
+  s.move(mouse(0, 40, 86));
+  assert.equal(s.angle, 0.3);
+  assert.equal(s.armed, false);
+  s.move(mouse(80, 90, 120));
+  assert.ok(s.armed);
+  assert.equal(s.move(mouse(-10, 140, -35)), 1);
+  assert.equal(s.angle, 0.3);
+});
+
+test('under pointer lock a putt uses relative motion despite a stationary screen cursor', () => {
+  const step = (movementY, time) => ({ ...pointer(200, time, 200), pointerType: 'mouse', movementY });
+  const s = new Swing(step(0, 0), -0.6, 800, true, true);
+  s.move(step(40, 20));
+  s.move(step(60, 40));
+  assert.ok(s.pull > 0.6);
+  assert.equal(s.move(step(-35, 60)), undefined);
+  assert.equal(s.move(step(-72, 100)), 1);
+  assert.equal(s.move(step(-40, 120)), undefined);
+  assert.equal(s.angle, -0.6);
+});
+
+test('holding the mouse while spectating never swings or changes the heading', () => {
+  const s = new Swing({ ...pointer(0, 0), pointerType: 'mouse' }, 1.1, 800, false);
+  s.move(pointer(200, 20, 50));
+  assert.equal(s.move(pointer(0, 50, 100)), undefined);
+  assert.equal(s.angle, 1.1);
+  assert.ok(!s.armed);
 });

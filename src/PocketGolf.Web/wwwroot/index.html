@@ -135,7 +135,7 @@
     <section id="game" hidden aria-label="Golfbahn" tabindex="-1">
       <canvas
         id="gameCanvas"
-        aria-label="3D-Minigolfbahn. Zum Zielen seitlich ziehen oder Pfeiltasten drücken. Linke Maustaste auf der Bahn halten, zum Ausholen nach unten ziehen und nach oben schlagen. Je schneller, desto stärker. Alternativ im Stand Leertaste halten und loslassen. Wenn die Kugel rollt, mit Leertaste springen. J für einen Lupfer."
+        aria-label="3D-Minigolfbahn. Zum Drehen und Zielen die Maus frei bewegen. Mit dem Mausrad zoomen. Mit F endlos drehen, mit Esc die Maus freigeben. Für den Schlag die linke Maustaste halten, nach unten ausholen und nach oben schlagen. Je schneller, desto stärker. Auf dem Touchscreen zum Zielen seitlich wischen. Mit der Tastatur per Pfeiltasten zielen, im Stand Leertaste halten und loslassen. Beim Rollen mit Leertaste springen. J für einen Lupfer."
       ></canvas>
       <div id="holeScore" role="status" hidden></div>
       <div class="gamebar">
@@ -211,18 +211,24 @@
             <kbd aria-hidden="true">J</kbd>
           </button>
           <div class="keyhint" aria-hidden="true">
+            <span class="camera-hint">
+              <kbd>Maus</kbd> Zielen
+              <span class="zoom-hint"><kbd>Mausrad</kbd> Zoom</span>
+            </span>
             <span class="mouse-hint">
               <svg viewBox="0 0 22 26">
                 <rect x="3" y="1.5" width="16" height="23" rx="8" />
                 <path d="M3 11h16M11 2v9" />
                 <path fill="currentColor" stroke="none" d="M10 3v7H4Q4 4 10 3Z" />
               </svg>
-              Maus halten
+              Links halten
               <kbd>↓</kbd> zurück
               <kbd>↑</kbd> vor
             </span>
             <span class="speed-hint">Schneller vorziehen für mehr Kraft</span>
             <span class="space-hint"><kbd>Leertaste</kbd> Beim Rollen springen</span>
+            <span class="lock-hint"><kbd>F</kbd> Endlos drehen</span>
+            <span class="unlock-hint"><kbd>Esc</kbd> Maus freigeben</span>
           </div>
         </div>
       </div>

@@ -228,7 +228,7 @@ export class Putter {
     // The mouse controls club position directly. Forward speed controls the
     // impulse independently, so pausing at the back cannot charge a shot.
     this.pull = view.swingPull ?? T.MathUtils.lerp(this.pull, power, 1 - Math.exp(-22 * dt));
-    const offset = 0.72 + this.pull * 0.84;
+    const offset = 0.72 + this.pull * (view.orbit.clubTravel ?? 0.84);
     this.head.position.z = offset;
     this.head.position.y =
       0.12 * this.pull * this.pull +

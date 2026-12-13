@@ -3,6 +3,8 @@ import { animatedWorld, courseMesh } from './world.js';
 import { daylight } from './daylight.js';
 import { Putter, surface } from './putter.js';
 import { Feedback, contacts, renderLag } from './feedback.js';
+import { Orbit } from './orbit.js';
+import { sample } from './track.js';
 
 export const skins = {
   classic: { label: 'Clubweiß', color: '#fffbdf', mark: '', effect: '' },
@@ -220,6 +222,7 @@ export class CourseView {
     this.balls = new Map();
     this.angle = -Math.PI / 2;
     this.overhead = false;
+    this.orbit = new Orbit();
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: true,
@@ -234,11 +237,10 @@ export class CourseView {
     this.feedback = new Feedback(this.scene);
     this.putter = new Putter(this.scene);
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.wantedTarget = new T.Vector3();
+    this.pivot = new T.Vector3();
     this.spinAxis = new T.Vector3();
     this.labelPoint = new T.Vector3();
     this.target = new T.Vector3();
-    this.desired = new T.Vector3();
     this.lastTime = performance.now();
   }
   setCourse(theme, h) {
@@ -527,19 +529,19 @@ export class CourseView {
   follow(subject, dt, now) {
     const aspect = this.camera.aspect,
       portrait = aspect < 1;
-    const pos = subject?.root.position;
+    const ball = subject?.root.position;
     const extent = Math.max(this.h.length * 1.04, this.h.width * 1.41);
     const scale = Math.max(0.88, 1.23 / aspect);
     let lens = 43;
     if (this.preview) {
       const orbit = this.tour && !this.reduced ? Math.sin((now - this.openedAt) * 0.00016) * 0.21 : 0;
       const distance = this.tour ? Math.min(1.22, scale) : scale;
-      this.desired.set(
+      this.camera.position.set(
         extent * (0.48 + orbit) * distance,
         extent * (this.tour ? 0.38 : 0.49) * distance,
         extent * (0.77 - orbit * 0.16) * distance,
       );
-      this.wantedTarget.set(0, 1.25, -this.h.length * 0.11);
+      this.target.set(0, 1.25, -this.h.length * 0.11);
       if (this.tour) {
         const focus = this.h.finale || this.h.shortcut;
         // The toaster sits beside the playable spring, halfway into the kitchen scenery.
@@ -547,22 +549,32 @@ export class CourseView {
         const z = focus?.z ?? focus?.nearZ ?? 0;
         const radius = 21;
         const angle = 0.53 + orbit;
-        this.desired.set(x + Math.sin(angle) * radius, portrait ? 10.3 : 9.5, z + Math.cos(angle) * radius);
-        this.wantedTarget.set(x, portrait ? -0.34 : 1.55, z);
+        this.camera.position.set(
+          x + Math.sin(angle) * radius,
+          portrait ? 10.3 : 9.5,
+          z + Math.cos(angle) * radius,
+        );
+        this.target.set(x, portrait ? -0.34 : 1.55, z);
         const shift = portrait ? 0 : Math.min(6.7, 3.8 * aspect);
-        this.wantedTarget.x -= Math.cos(angle) * shift;
-        this.wantedTarget.z += Math.sin(angle) * shift;
-        this.desired.x -= Math.cos(angle) * shift;
-        this.desired.z += Math.sin(angle) * shift;
-        if (portrait) this.wantedTarget.y = -1.08;
+        this.target.x -= Math.cos(angle) * shift;
+        this.target.z += Math.sin(angle) * shift;
+        this.camera.position.x -= Math.cos(angle) * shift;
+        this.camera.position.z += Math.sin(angle) * shift;
+        if (portrait) this.target.y = -1.08;
       }
     } else if (this.overhead || !subject) {
       if (this.overviewAspect !== aspect) this.fitOverview(aspect);
-      this.desired.copy(this.overviewEye);
-      this.wantedTarget.copy(this.overviewCenter);
+      this.camera.position.copy(this.overviewEye);
+      this.target.copy(this.overviewCenter);
     } else {
       const p = subject.player,
         speed = Math.hypot(p.vx, p.vz);
+      // Dampen the chase over bounces without delaying the player's turn.
+      // Cut directly to the new ball after a teleport or a spectator switch.
+      const snap =
+        this.snapCamera || this.reduced || p.id !== this.followId || this.pivot.distanceToSquared(ball) > 16;
+      this.followId = p.id;
+      const pos = this.pivot.lerp(ball, snap ? 1 : 1 - Math.exp(-22 * dt));
       this.followSpeed = T.MathUtils.lerp(this.followSpeed, Math.min(1, speed / 20), 1 - Math.exp(-5 * dt));
       const moving = this.followSpeed;
       const release = this.reduced ? 0 : Math.exp(-(now - this.strikeAt) / 177);
@@ -575,28 +587,34 @@ export class CourseView {
         0,
         surface(this.h, pos.x + dx * 8, pos.z + dz * 8, pos.y, this.state.trackTime || 0) - pos.y,
       );
-      const lift = (portrait ? 3.65 : 3.32) + moving * 1.55 + intro * 3.2 + Math.min(2.1, uphill * 0.93);
-      // Angle the camera slightly beside the player so the height of a lob is readable.
-      const shoulder = this.chip && !this.reduced ? (portrait ? 1.65 : 3.35) : 0;
-      this.desired.set(
-        pos.x - dx * distance - dz * shoulder,
-        pos.y + lift - flight * 0.32,
-        pos.z - dz * distance + dx * shoulder,
-      );
-      const lead = 3.45 + moving * 1.1;
-      this.wantedTarget.set(
-        pos.x + dx * lead + p.vx * 0.085,
-        pos.y + 0.21 + Math.min(0.6, uphill * 0.27) - flight * 0.19,
-        pos.z + dz * lead + p.vz * 0.085,
-      );
+      const lift = (portrait ? 3.33 : 3) + moving * 1.55 + intro * 3.2 + Math.min(2.1, uphill * 0.93);
+      const pose = this.orbit.frame(distance, lift, dt, snap);
+      const center = pos.y + 0.32 - flight * 0.16;
+      this.camera.position.set(pos.x - dx * pose.distance, center + pose.lift, pos.z - dz * pose.distance);
+      // Keep the eye above banks and uphill sections when looking back down
+      // the course. Outside the track the ground does not follow its slope.
+      for (let i = 1; i <= 5; i++) {
+        const t = i / 5;
+        const x = pos.x - dx * pose.distance * t,
+          z = pos.z - dz * pose.distance * t;
+        if (Math.abs(z) > this.h.length / 2) continue;
+        const lane = sample(this.h.track, z);
+        if (Math.abs(x - lane.x) > lane.half + 0.3) continue;
+        this.camera.position.y = Math.max(
+          this.camera.position.y,
+          center + (lane.y + 0.27 - center) / t + 0.38,
+        );
+      }
+      this.target.set(pos.x + dx * pose.lead, center + pose.rise, pos.z + dz * pose.lead);
       lens =
         (portrait ? 51 : 44) +
         (this.reduced ? 0 : moving * 5.7 + release * 2.7 - 2.1 * (this.swingPull ?? this.charge ?? 0));
     }
     const ease = this.snapCamera || this.preview ? 1 : 1 - Math.exp(-10 * dt);
-    this.camera.position.lerp(this.desired, ease);
-    this.target.lerp(this.wantedTarget, ease);
     this.camera.lookAt(this.target);
+    const cutaway = this.terrain.material.userData.cutaway;
+    if (!this.preview && !this.overhead && ball) cutaway.set(ball.x, ball.y + 0.32, ball.z, 1);
+    else cutaway.w = 0;
     if (Math.abs(this.camera.fov - lens) > 0.015) {
       this.camera.fov = T.MathUtils.lerp(this.camera.fov, lens, ease);
       this.camera.updateProjectionMatrix();

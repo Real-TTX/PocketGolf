@@ -18,8 +18,10 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 
 ### Steuerung
 
-- **Zielen** geht mit seitlichem Ziehen auf der Bahn, den Pfeiltasten oder den Pfeilen neben dem Schlagknopf. Die gestrichelte Linie zeigt die Richtung.
-- **Schwingen** funktioniert mit der linken Maustaste oder per Touch. Halte auf der Bahn gedrückt, ziehe nach unten zum Ausholen und dann zügig zurück zum Ausgangspunkt. Beim Ausholen rastet die Zielrichtung ein. Der Putter trifft beim Vorziehen automatisch. Je schneller du kurz vor dem Treffer vorziehst, desto stärker wird der Schlag. Mit **Esc** oder durch Loslassen vor dem Treffer brichst du ab.
+- **Kamera und Zielrichtung** steuerst du mit der Maus ohne Tastendruck. Seitwärts drehst du dich um die Kugel, hoch und runter änderst du die Neigung. Die gestrichelte Linie zeigt die Schlagrichtung. Mit dem **Mausrad** zoomst du, ein Klick aufs Rad setzt Zoom und Neigung zurück.
+- **F** bindet die Maus ans Spielfeld. So kannst du dich auch über den Bildschirmrand hinaus drehen. Mit **Esc** gibst du den Zeiger wieder frei. Halte **Umschalt**, wenn du den Zeiger ohne Kamerabewegung neu platzieren möchtest.
+- **Schwingen** geht mit der linken Maustaste. Sobald du sie drückst, steht die Zielrichtung fest. Ziehe die Maus nach unten zum Ausholen und dann zügig zurück zum Ausgangspunkt. Der Putter trifft beim Vorziehen automatisch. Je schneller du kurz vor dem Treffer vorziehst, desto stärker wird der Schlag. Mit **Esc** oder durch Loslassen vor dem Treffer brichst du ab.
+- **Auf dem Touchscreen** ziehst du zum Zielen seitwärts und zum Schlagen nach unten und wieder hoch. Zum Zielen funktionieren auch die Pfeiltasten und die Pfeile neben dem Schlagknopf.
 - **Springen** kannst du während des Rollens mit der **Leertaste** oder der Taste **Springen**. Das kostet etwas Schwung und keinen zusätzlichen Schlag. Rollt die Kugel nach der Landung weiter, kannst du erneut springen. Im Duell und im Zugmodus darf nur der aktive Spieler springen.
 - **Im Stand** kannst du auch die **Leertaste** oder den Schlagknopf halten und zum Schlagen loslassen. Der Ring um die Kugel zeigt die Stärke. **Esc** bricht das Aufladen ab.
 
@@ -83,6 +85,7 @@ Die Repositories `MatGame` und `PocketGolf` liegen nebeneinander. Das Spiel ist 
 ```powershell
 # Im PocketGolf-Repository
 dotnet test PocketGolf.slnx -c Release
+node --test tests/browser/*.test.mjs
 
 # Im MatGame-Repository mit enthaltener PocketGolf-Integration
 ./scripts/redeploy.ps1

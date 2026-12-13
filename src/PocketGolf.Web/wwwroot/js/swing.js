@@ -4,8 +4,11 @@ const sampleWindow = 64;
 const fullSpeed = 1.55; // CSS pixels per millisecond at a viewport height of 800
 
 export class Swing {
-  constructor(event, angle, height, playable) {
+  constructor(event, angle, height, playable, locked = false) {
     this.id = event.pointerId;
+    this.mouse = event.pointerType === 'mouse';
+    this.locked = locked;
+    this.travel = 0;
     this.x = event.clientX;
     this.y = event.clientY;
     this.angle = angle;
@@ -22,12 +25,15 @@ export class Swing {
   move(event) {
     if (this.struck || event.pointerId !== this.id) return;
     const dx = event.clientX - this.x;
-    const depth = (event.clientY - this.y) / this.scale;
+    if (this.locked) this.travel += event.movementY;
+    const depth = (this.locked ? this.travel : event.clientY - this.y) / this.scale;
     const time = event.timeStamp;
     if (!this.armed) {
-      // Horizontal drags can flow into a swing without lifting the finger.
-      // Ignore small sideways jitter once the player starts pulling back.
-      if (!this.playable || depth < 19 || Math.abs(dx) > depth * this.scale) {
+      // Mouse aim locks on button-down. Touch users can still move directly
+      // from horizontal aiming to a backswing without lifting their finger.
+      if (this.mouse) {
+        if (!this.playable || depth < 19) return;
+      } else if (!this.playable || depth < 19 || Math.abs(dx) > depth * this.scale) {
         if (!this.playable || Math.abs(dx) >= Math.max(1, depth * this.scale * 0.65)) {
           this.angle = this.origin + dx * 0.006;
           if (Math.abs(dx) > 10 * this.scale || depth < -8) {
