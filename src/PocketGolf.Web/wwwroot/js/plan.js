@@ -1,6 +1,7 @@
 import { paintTricks } from './tricks.js';
 import { paintShortcut } from './shortcuts.js';
-import { hazardPose, sample } from './track.js';
+import { cupPlacement, hazardPose, sample } from './track.js';
+import { ballRadius, dropMs, justScored, sampleSink, startSink } from './cup.js';
 // Readable overhead view for browsers without accelerated WebGL.
 import { looks } from './world.js';
 import { skins } from './course.js';
@@ -9,12 +10,32 @@ export class PlanView {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.overhead = true;
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    this.sinks = new Map();
   }
   setCourse(theme, h) {
+    this.state = null;
+    this.sinks.clear();
     this.h = h;
+    this.cup = cupPlacement(h);
     this.colors = looks[theme] || looks.alpine;
   }
   frame(state, id, angle, enabled) {
+    // Only animate a witnessed score. A resumed room can already have holed players.
+    for (const ball of state.players) {
+      if (!ball.holed || ball.capped) {
+        this.sinks.delete(ball.id);
+        continue;
+      }
+      const last = this.state?.players.find((p) => p.id === ball.id);
+      if (!justScored(last, ball)) continue;
+      // The map draws the last network position directly. After a gap in
+      // updates, highlight the hole without inventing a long path to it.
+      const near = Math.hypot(last.x - this.cup.x, last.z - this.cup.z) <= this.cup.radius + 1.1;
+      const path = near && !this.reduced.matches ? startSink(this.cup, last, last) : null;
+      const color = (skins[ball.skin] || skins.classic).color;
+      this.sinks.set(ball.id, { path, at: performance.now(), color });
+    }
     Object.assign(this, { state, id, angle, enabled });
   }
   draw() {
@@ -111,14 +132,8 @@ export class PlanView {
         ctx.globalAlpha = 1;
       }
     }
-    circle(lane.cup.x, lane.cup.z, lane.cupRadius, '#28443e');
-    ctx.fillStyle = p.accent;
-    ctx.fillRect(lane.cup.x, lane.cup.z - 1.6, 1, 0.6);
-    ctx.fillStyle = '#ffefd2';
-    ctx.fillRect(lane.cup.x, lane.cup.z - 1.6, 0.089, 1.6);
     for (const b of this.state.players) {
-      if (b.holed) continue;
-      if (b.id === this.id && this.enabled) {
+      if (b.id === this.id && this.enabled && !b.holed) {
         const chip = this.chip && lane.chip;
         const distance = chip
           ? (2 * chip.speed * chip.lift * (this.charge || 0.68) ** 2) / lane.track.gravity
@@ -132,6 +147,10 @@ export class PlanView {
         ctx.stroke();
         ctx.setLineDash([]);
       }
+    }
+    this.drawCup(circle);
+    for (const b of this.state.players) {
+      if (b.holed) continue;
       if (b.phased) circle(b.x, b.z, 0.49, '#b5ffc7');
       const size = b.airborne
         ? 0.34 + Math.min(0.25, Math.max(0, b.y - sample(lane.track, b.z).y) * 0.075)
@@ -140,5 +159,48 @@ export class PlanView {
       circle(b.x, b.z, size, (skins[b.skin] || skins.classic).color);
     }
     ctx.restore();
+  }
+  // Keep the flag on the far edge and the opening clear of aim lines.
+  drawCup(circle) {
+    const ctx = this.ctx;
+    const { x, z, radius } = this.cup;
+    ctx.fillStyle = '#fff4da';
+    ctx.fillRect(x - 0.065, z - 1.8, 0.13, 1.8 - radius);
+    ctx.beginPath();
+    ctx.moveTo(x, z - 1.8);
+    ctx.lineTo(x + 1.16, z - 1.46);
+    ctx.lineTo(x, z - 1.1);
+    ctx.closePath();
+    ctx.fillStyle = this.colors.accent;
+    ctx.fill();
+    ctx.strokeStyle = '#fff4da';
+    ctx.lineWidth = 0.07;
+    ctx.stroke();
+    circle(x, z, radius + 0.16, '#173733aa');
+    circle(x, z, radius + 0.09, '#fff4da');
+    circle(x, z, radius, '#50716a');
+    circle(x, z + 0.075, radius - 0.09, '#0f2829');
+    const now = performance.now();
+    for (const [id, sink] of this.sinks) {
+      const elapsed = now - sink.at;
+      if (elapsed >= dropMs) {
+        this.sinks.delete(id);
+        continue;
+      }
+      // The stationary highlight alone signals a score with reduced motion.
+      ctx.globalAlpha = 1 - elapsed / dropMs;
+      ctx.strokeStyle = '#d6ff9a';
+      ctx.lineWidth = 0.16;
+      ctx.beginPath();
+      ctx.arc(x, z, radius + 0.18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      if (this.reduced.matches || !sink.path) continue;
+      const point = sampleSink(sink.path, elapsed);
+      if (!point.visible) continue;
+      const depth = this.cup.y + this.cup.slope * (point.z - z) - point.y;
+      const scale = 1 - Math.min(1, Math.max(0, depth / (2 * ballRadius)));
+      circle(point.x, point.z, 0.34 * scale, sink.color);
+    }
   }
 }

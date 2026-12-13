@@ -3,7 +3,8 @@ import { finishFairway } from './fairway.js';
 import { trickActors } from './tricks.js';
 import { shortcutActor } from './shortcuts.js';
 import { finaleActor } from './finale.js';
-import { sample, ribbon, movingKit } from './track.js';
+import { cupPlacement, sample, ribbon, movingKit } from './track.js';
+import { cupDepth } from './cup.js';
 import * as T from '../lib/three/three.module.js';
 import { landmarks } from './landmarks.js';
 
@@ -668,29 +669,6 @@ export function courseMesh(theme, h) {
         }
     }
   }
-  const { x, z } = h.cup;
-  const green = group(g, 0, sample(h.track, z).y, 0);
-  const rim = shape(
-    green,
-    new T.TorusGeometry(h.cupRadius + 0.01, 0.053, 7, 40),
-    '#fff0c5',
-    x,
-    0.04,
-    z,
-    1,
-    1,
-    1,
-  );
-  rim.rotation.x = Math.PI / 2;
-  for (const [radius, height, color] of [
-    [1, 0.034, '#5f7363'],
-    [0.93, 0.041, '#283f3a'],
-    [0.84, 0.045, '#112725'],
-  ])
-    shape(green, round, color, x, height, z, h.cupRadius * radius, 0.019, h.cupRadius * radius);
-  shape(green, ball, '#e3a652', x, 3.55, z, 0.11, 0.11, 0.11);
-  shape(green, tube, '#faedcd', x, 1.75, z, 0.055, 3.5, 0.055);
-  for (let i = 0; i < 3; i++) shape(green, tube, '#c65f4c', x, 0.7 + i * 0.83, z, 0.057, 0.36, 0.057);
   for (const dx of [-0.65, 0.65])
     shape(
       g,
@@ -710,6 +688,52 @@ export function courseMesh(theme, h) {
     if (o.isMesh && !shared.includes(o.geometry)) o.geometry.dispose();
   });
   return mesh;
+}
+
+// Keep the entire cup out of the scenery cutaway pass. The curved lip,
+// inner sleeve and floor are one continuous surface with baked recess shading.
+function cupLiner({ radius: r, slope }) {
+  const profile = [
+    [r + 0.087, -0.015, '#393327'],
+    [r + 0.079, 0.009, '#734724'],
+    [r + 0.068, 0.018, '#ffc362'],
+    [r + 0.057, 0.021, '#ffe592'],
+    [r + 0.052, 0.021, '#b88142'],
+    [r + 0.046, 0.022, '#fff3cf'],
+    [r + 0.017, 0.022, '#fffdf1'],
+    [r + 0.004, 0.014, '#eadcbe'],
+    [r, 0.002, '#baa47c'],
+    [r, -0.035, '#735338'],
+    [r, -0.048, '#393733'],
+    [r, -0.062, '#859994'],
+    [r, -0.106, '#657d78'],
+    [r, -0.29, '#284442'],
+    [r, -0.63, '#102626'],
+    [r - 0.02, -cupDepth + 0.018, '#071617'],
+    [r - 0.07, -cupDepth, '#122527'],
+    [0.15, -cupDepth, '#183033'],
+    [0.108, -cupDepth + 0.015, '#3a514a'],
+    [0.086, -cupDepth + 0.015, '#213631'],
+    [0.078, -cupDepth, '#091719'],
+    [0, -cupDepth, '#071312'],
+  ];
+  const geo = new T.LatheGeometry(
+    profile.map(([r, y]) => new T.Vector2(r, y)),
+    80,
+  );
+  const pos = geo.attributes.position;
+  const colors = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  const color = new T.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const [, y, tint] = profile[i % profile.length];
+    const z = pos.getZ(i);
+    pos.setY(i, y + z * slope * T.MathUtils.smoothstep(y, -0.63, -0.12));
+    const side = (0.65 * pos.getX(i) - 0.76 * z) / r;
+    color.set(tint).multiplyScalar(y < -0.04 ? 0.83 + side * 0.46 : 0.93 + side * 0.18);
+    colors.setXYZ(i, color.r, color.g, color.b);
+  }
+  geo.setAttribute('color', colors);
+  return new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
 }
 
 function pennant(color) {
@@ -762,10 +786,20 @@ export function animatedWorld(theme, h) {
   const animateFinale = finaleActor(root, h);
   const animateTricks = trickActors(root, h, theme);
   const moveHazard = movingKit(root, h, looks[theme], theme);
+  const cup = cupPlacement(h);
+  const green = group(root, cup.x, cup.y, cup.z);
+  green.add(cupLiner(cup));
+  const stick = group(green, 0, 0, 0);
+  const model = new T.Group();
+  shape(model, ball, '#e3a652', 0, 3.55, 0, 0.11, 0.11, 0.11);
+  shape(model, tube, '#faedcd', 0, 1.375, 0, 0.045, 4.25, 0.045);
+  for (let i = 0; i < 3; i++) shape(model, tube, '#c65f4c', 0, 0.7 + i * 0.83, 0, 0.048, 0.36, 0.048);
+  const pole = batch(model);
   const flag = pennant(looks[theme].accent);
   const flagGeo = flag.geometry;
-  flag.position.set(h.cup.x, sample(h.track, h.cup.z).y + 3.48, h.cup.z);
-  root.add(flag);
+  flag.position.y = 3.48;
+  stick.add(pole, flag);
+  flag.material.transparent = pole.material.transparent = true;
   const dark = '#364c50',
     white = '#ffedcc';
   if (theme === 'harbor') {
@@ -865,11 +899,16 @@ export function animatedWorld(theme, h) {
   }
   return {
     root,
-    update(t, simulationTime = t, subjectZ, player) {
+    cup,
+    update(t, simulationTime = t, subjectZ, player, lift = 0) {
       animateRoute?.(simulationTime, player);
       animateTricks(simulationTime);
       moveHazard(simulationTime, subjectZ);
       animateFinale?.(simulationTime);
+      stick.visible = lift < 1;
+      stick.position.y = lift * 1.72;
+      pole.castShadow = lift < 0.2;
+      pole.material.opacity = flag.material.opacity = 1 - lift;
       const a = flagGeo.attributes.position;
       for (let i = 0; i < a.count; i++) {
         const x = a.getX(i);

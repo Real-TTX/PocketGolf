@@ -105,19 +105,21 @@ export class Feedback {
       : kind === 'launch'
         ? ['#fff6b8', '#d7fe86', '#fbffff']
         : ['#fff4c8', '#e9d596', '#f6fcf1'];
-    const n = score ? 72 : Math.round(4 + amount * 8);
+    const n = score ? 46 : Math.round(4 + amount * 8);
     for (let i = 0; i < n; i++) {
       const a = i * 2.39996,
         speed = (score ? 3.4 : 2.9) * (0.4 + Math.random() * 0.6);
+      // Launch around the rim, leaving the ball visible as it settles.
+      const radius = score ? position.radius : 0;
       this.particles.push({
-        x: position.x,
-        y: position.y + (score ? 0.18 : 0.12),
-        z: position.z,
+        x: position.x + Math.sin(a) * radius,
+        y: position.y + (score ? 0.11 : 0.12),
+        z: position.z + Math.cos(a) * radius,
         vx: Math.sin(a) * speed,
-        vy: score ? 4 + Math.random() * 5 : 1 + Math.random() * 2.2,
+        vy: score ? 2.7 + Math.random() * 3.8 : 1 + Math.random() * 2.2,
         vz: Math.cos(a) * speed,
         tint: new T.Color(palette[i % palette.length]),
-        life: score ? 1.1 + Math.random() * 0.68 : 0.18 + Math.random() * 0.19,
+        life: score ? 0.72 + Math.random() * 0.58 : 0.18 + Math.random() * 0.19,
         age: 0,
         spin: a,
         score,
@@ -139,7 +141,7 @@ export class Feedback {
       p.y += step * p.vy;
       p.z += step * p.vz;
       p.vy -= step * (p.score ? 10 : 14);
-      const size = Math.min(1, 4 * (1 - p.age / p.life)) * (p.score ? 0.105 : 0.043);
+      const size = Math.min(1, 4 * (1 - p.age / p.life)) * (p.score ? 0.066 : 0.043);
       this.dummy.position.set(p.x, p.y, p.z);
       if (p.length) {
         this.dummy.scale.set(size * 0.72, p.length * (1 - p.age / p.life), size * 0.72);

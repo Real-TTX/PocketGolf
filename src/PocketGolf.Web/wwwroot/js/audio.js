@@ -1,4 +1,5 @@
 import { contacts } from './feedback.js';
+import { dropMs, justScored } from './cup.js';
 
 const preference = 'pocketgolf.sound';
 
@@ -184,11 +185,13 @@ export function createAudio() {
   }
 
   function cup(strokes, par) {
-    play('rim', 0.39);
-    play('rail', 0.28, 1.44, 0.054);
-    play('rim', 0.21, 0.71, 0.107);
+    const drop = dropMs / 1000;
+    play('rim', 0.17, 1.21, 0.157);
+    play('rim', 0.41, 0.87, drop);
+    play('rail', 0.23, 1.44, drop + 0.025);
+    play('rim', 0.15, 0.71, drop + 0.155);
     const phrase = strokes === 1 ? [1, 1.25, 1.5, 2] : strokes < par ? [1, 1.25, 1.5] : [1, 1.5];
-    phrase.forEach((pitch, i) => play('chime', 0.16, pitch, 0.145 + i * 0.105));
+    phrase.forEach((pitch, i) => play('chime', 0.16, pitch, drop + 0.125 + i * 0.105));
   }
 
   function contact(hit, player, snapshot, local) {
@@ -247,7 +250,7 @@ export function createAudio() {
     const dt = snapshot.trackTime - prior.trackTime;
     if (!old || dt > 0.4 || old.skin !== player.skin) return;
 
-    if (player.holed && !old.holed && !player.capped) {
+    if (justScored(old, player)) {
       cup(player.strokes, snapshot.hole.par);
       return;
     }
@@ -303,7 +306,7 @@ export function createAudio() {
       if (!before) continue;
       const distance = Math.hypot(other.x - player.x, other.z - player.z);
       const volume = (other.isBot ? 0.12 : 0.19) / (1 + distance * 0.12);
-      if (other.holed && !before.holed && !other.capped) play('rim', volume);
+      if (justScored(before, other)) play('rim', volume, 0.87, dropMs / 1000);
       else if (other.strokes > before.strokes) play('club', volume, 0.91);
       else continue;
       lastRemote = now;

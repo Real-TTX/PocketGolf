@@ -1411,7 +1411,7 @@ dialog::backdrop {
   text-wrap: balance;
   color: #faffea;
   filter: drop-shadow(0 6px 12px #04231f55);
-  animation: celebrate 1.65s both;
+  animation: celebrate 1.25s both;
 }
 #holeScore::before,
 #holeScore::after {

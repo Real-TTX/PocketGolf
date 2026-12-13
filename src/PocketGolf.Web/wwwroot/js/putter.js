@@ -266,6 +266,7 @@ export class Putter {
       const s = sample(view.h.track, z);
       if (Math.abs(x - s.x) > s.half - 0.27 || Math.abs(z) > view.h.length / 2 - 0.28) break;
       const y = surface(view.h, x, z, lastY, time);
+      if (Math.hypot(x - view.h.cup.x, z - view.h.cup.z) < view.h.cupRadius + 0.31) break;
       if (Math.abs(y - lastY) > 0.68 || blocked(view.h, x, y, z)) break;
       const a = Math.atan2(y - lastY, d === 0.78 ? d : step);
       this.marker.position.set(x, y + 0.086, z);

@@ -10,6 +10,14 @@ export function sample(track, z) {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, half: a.half + (b.half - a.half) * t, z };
 }
 
+// The lip follows the green, including the uphill finishes. The shaft stays vertical.
+export function cupPlacement(h) {
+  const { x, z } = h.cup;
+  const y = sample(h.track, z).y;
+  const slope = (sample(h.track, z + 0.1).y - sample(h.track, z - 0.1).y) / 0.2;
+  return { x, y, z, slope, radius: h.cupRadius };
+}
+
 // Follow each bend with a mitred profile. The inner face stays on the server's collision line.
 function edging(sections, p, quad, block, g) {
   const rim = [
@@ -138,7 +146,9 @@ export function ribbon(g, h, p, kit) {
         [bridge ? 2 : 1, s.half * 2, e.half * 2],
       );
       if (bridge) {
-        beam(point(s, -1, 0.008), point(s, 1, 0.008), '#624135', 0.029, 0.015);
+        // These inlays are part of the floor, never foreground obstructions.
+        const seam = (side, dz) => [s.x + side * s.half, s.y + 0.012, s.z + dz];
+        quad(seam(-1, 0.015), seam(1, 0.015), seam(1, -0.015), seam(-1, -0.015), '#624135', [-1, 0, 0]);
         for (const side of [-1, 1]) {
           const pin = sample(tr, (s.z + e.z) / 2);
           shape(

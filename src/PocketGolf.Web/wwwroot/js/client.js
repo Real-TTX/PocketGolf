@@ -6,6 +6,7 @@ import { PlanView } from './plan.js';
 import { Swing } from './swing.js';
 import { MouseLook } from './orbit.js';
 import { CameraLock } from './camera-lock.js';
+import { dropMs, justScored } from './cup.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = createAudio();
@@ -23,6 +24,7 @@ window.addEventListener('pointerdown', audio.unlock, { passive: true });
 window.addEventListener('keydown', audio.unlock);
 let scoreTimer;
 let resultAt = 0;
+const scoreDuration = 1250;
 function scoreMoment(p, par) {
   clearTimeout(scoreTimer);
   const delta = p.strokes - par;
@@ -40,10 +42,12 @@ function scoreMoment(p, par) {
               : delta === 1
                 ? 'Bogey'
                 : 'Eingelocht!';
-  $('notice').hidden = true;
-  $('holeScore').textContent = label;
-  $('holeScore').hidden = false;
-  scoreTimer = setTimeout(() => ($('holeScore').hidden = true), 1650);
+  scoreTimer = setTimeout(() => {
+    $('notice').hidden = true;
+    $('holeScore').textContent = label;
+    $('holeScore').hidden = false;
+    scoreTimer = setTimeout(() => ($('holeScore').hidden = true), scoreDuration);
+  }, dropMs);
 }
 function elem(tag, text, cls) {
   const node = document.createElement(tag);
@@ -531,7 +535,7 @@ function accept(s, initial = false) {
     cancelCharge();
     toast('Über die Bande gesprungen! Deine Kugel wurde zurückgesetzt.');
   }
-  if (previous && !previous.holed && current?.holed && !current.capped) scoreMoment(current, s.hole.par);
+  if (justScored(previous, current)) scoreMoment(current, s.hole.par);
   remember(sessionStorage, cacheKey, s.code);
   const c = courseFor(s.courseId),
     theme = c?.theme || s.courseId;
@@ -599,6 +603,7 @@ function accept(s, initial = false) {
       drag = null;
       lastSwing = null;
       turnDir = 0;
+      clearTimeout(scoreTimer);
       $('holeScore').hidden = true;
       view.setCourse(theme, s.hole);
       const p = golfer() || s.hole.tee;
@@ -634,7 +639,7 @@ function accept(s, initial = false) {
       view.frame(s, mine(), angle, false);
       $('shoot').disabled = true;
       $('turnState').textContent = current?.capped ? 'Schlaglimit erreicht' : 'Eingelocht!';
-      resultAt = performance.now() + 1400;
+      resultAt = performance.now() + dropMs + scoreDuration;
     }
     if (!resultAt) enterMode('result');
     const names = s.players.filter((p) => s.winnerIds.includes(p.id)).map((p) => p.name);

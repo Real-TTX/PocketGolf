@@ -5,6 +5,7 @@ import { Putter, surface } from './putter.js';
 import { Feedback, contacts, renderLag } from './feedback.js';
 import { Orbit } from './orbit.js';
 import { sample } from './track.js';
+import { ballRadius, dropMs, justScored, sinkEndMs, startSink, sampleSink } from './cup.js';
 
 export const skins = {
   classic: { label: 'Clubweiß', color: '#fffbdf', mark: '', effect: '' },
@@ -14,7 +15,7 @@ export const skins = {
   star: { label: 'Sternchen', color: '#fad663', mark: '★', effect: '' },
   eightball: { label: 'Achter', color: '#373c48', mark: '8', effect: '' },
 };
-const ballGeometry = new T.SphereGeometry(0.31, 48, 32);
+const ballGeometry = new T.SphereGeometry(ballRadius, 48, 32);
 const diskGeometry = new T.CircleGeometry(1, 28);
 const mats = new Map(),
   haloMats = new Map();
@@ -154,7 +155,8 @@ const shadowTexture = contactShadow();
 function makeBall(id) {
   const root = new T.Group(),
     s = skins[id] || skins.classic;
-  const mesh = new T.Mesh(ballGeometry, ballMaterial(id));
+  // Share the textures, but shade each ball independently as it enters the cup.
+  const mesh = new T.Mesh(ballGeometry, ballMaterial(id).clone());
   mesh.castShadow = true;
   mesh.position.y = 0.32;
   root.add(mesh);
@@ -173,9 +175,9 @@ function makeBall(id) {
   shadow.rotation.x = -Math.PI / 2;
   root.add(shadow);
   const sparks = [];
-  let flame;
+  let flame, glow;
   if (s.effect) {
-    const glow = new T.Sprite(haloMaterial(id));
+    glow = new T.Sprite(haloMaterial(id));
     glow.position.y = 0.32;
     glow.scale.setScalar(1.2);
     root.add(glow);
@@ -189,7 +191,7 @@ function makeBall(id) {
       }
     }
   }
-  return { root, mesh, sparks, flame, id, shadow, path: [] };
+  return { root, mesh, sparks, flame, glow, id, shadow, path: [], holedAt: -Infinity };
 }
 
 // Project a label from the rendered ball so it stays attached during interpolation.
@@ -211,6 +213,7 @@ function nameplate(canvas, player) {
 }
 function removeBall(scene, b) {
   scene.remove(b.root);
+  b.mesh.material.dispose();
   b.shadow.material.dispose();
   b.tag?.remove();
 }
@@ -238,6 +241,7 @@ export class CourseView {
     this.putter = new Putter(this.scene);
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.pivot = new T.Vector3();
+    this.greenTarget = new T.Vector3();
     this.spinAxis = new T.Vector3();
     this.labelPoint = new T.Vector3();
     this.target = new T.Vector3();
@@ -250,6 +254,7 @@ export class CourseView {
       this.actors.dispose();
     }
     this.actors = animatedWorld(theme, h);
+    this.flagLift = 0;
     this.scene.add(this.actors.root);
     if (this.terrain) {
       this.scene.remove(this.terrain);
@@ -321,8 +326,10 @@ export class CourseView {
           const { time, x, y, z } = p.impact;
           b.path.push({ time, x, y, z });
         }
-        if (p.holed && !p.capped) {
-          if (!this.reduced) this.feedback.burst(new T.Vector3(p.x, p.y, p.z), 'cup');
+        if (justScored(prev, p)) {
+          b.sink = startSink(this.actors.cup, b.root.position, prev);
+          b.holedAt = this.receivedAt;
+          if (this.reduced) b.sink.sweep = 0;
         } else if (hit?.kind === 'reset' || jump > 4) {
           b.path.length = 0;
           this.feedback.remove(p.id);
@@ -344,8 +351,6 @@ export class CourseView {
         while (b.path.length > 6) b.path.shift();
       }
       b.player = p;
-      if (p.holed && b.holedAt == null) b.holedAt = performance.now();
-      if (!p.holed) b.holedAt = null;
     }
     for (const [key, b] of this.balls)
       if (!present.has(key)) {
@@ -368,24 +373,41 @@ export class CourseView {
       dt = Math.min(0.09, (now - this.lastTime) / 1000);
     this.lastTime = now;
     const trackTime = this.state?.trackTime;
-    this.actors?.update(
-      now / 1000,
-      trackTime == null ? now / 1000 : trackTime + Math.min(0.1, (now - this.receivedAt) / 1000),
-      this.overhead ? undefined : this.balls.get(this.id)?.player.z,
-      this.balls.get(this.id)?.player,
-    );
+    const cup = this.actors.cup;
+    const finished = this.state?.players.every((p) => p.holed);
+    let nearest = Infinity;
     this.light.update(now / 1000);
     this.feedback.tick(dt);
     const renderTime = (trackTime || 0) + Math.min(0.09, (now - this.receivedAt) / 1000) - renderLag;
     for (const b of this.balls.values()) {
       const { x, z, vx, vz } = b.player;
-      b.mesh.userData.phaseAura.visible = Boolean(b.player.phased);
+      b.mesh.userData.phaseAura.visible = !b.player.holed && Boolean(b.player.phased);
       const oldX = b.root.position.x,
         oldZ = b.root.position.z;
       while (b.path.length > 2 && b.path[1].time <= renderTime) b.path.shift();
       const a = b.path[0],
         next = b.path[1];
-      if (next && next.time > a.time && next.time - a.time < 0.25) {
+      const age = now - b.holedAt;
+      if (b.sink && (age < 1600 || finished)) nearest = 0;
+      if (b.sink?.done) continue;
+      b.root.visible = !b.player.holed;
+      if (b.sink) {
+        const pose = sampleSink(b.sink, age);
+        b.root.position.copy(pose);
+        b.root.visible = pose.visible;
+        b.sink.done = !pose.visible;
+        if (!this.reduced && !b.sink.celebrated && age >= dropMs) {
+          b.sink.celebrated = true;
+          if (age < 1100) this.feedback.burst(cup, 'cup');
+        }
+        const shade = T.MathUtils.smoothstep(cup.y - pose.y, 0.08, 0.77);
+        b.mesh.material.color.setScalar(1 - 0.78 * shade);
+        b.mesh.material.emissiveIntensity = ballMaterial(b.id).emissiveIntensity * (1 - shade);
+        if (age > sinkEndMs - 200) {
+          b.mesh.material.transparent = true;
+          b.mesh.material.opacity = 1 - T.MathUtils.smoothstep(age, sinkEndMs - 200, sinkEndMs);
+        }
+      } else if (next && next.time > a.time && next.time - a.time < 0.25) {
         const f = T.MathUtils.clamp((renderTime - a.time) / (next.time - a.time), 0, 1);
         b.root.position.set(
           T.MathUtils.lerp(a.x, next.x, f),
@@ -394,6 +416,18 @@ export class CourseView {
         );
       } else b.root.position.set(x, b.player.y || 0, z);
       const pos = b.root.position;
+      const distance = Math.hypot(pos.x - cup.x, pos.z - cup.z);
+      if (!b.player.holed) nearest = Math.min(nearest, Math.hypot(distance, pos.y - cup.y));
+      const atLip = T.MathUtils.smoothstep(
+        Math.hypot(distance, Math.max(0, pos.y - cup.y)),
+        cup.radius - 0.04,
+        cup.radius + 0.39,
+      );
+      if (b.glow) {
+        b.glow.scale.setScalar(1.2 * atLip);
+        if (b.flame) b.flame.visible = atLip > 0.15;
+        for (const spark of b.sparks) spark.visible = atLip > 0.15;
+      }
       const floor = surface(this.h, pos.x, pos.z, pos.y, trackTime || 0);
       const clearance = Math.max(0, pos.y - floor);
       const slope =
@@ -402,7 +436,7 @@ export class CourseView {
         0.07;
       b.shadow.rotation.x = -Math.PI / 2 - Math.atan(slope);
       b.shadow.position.set(0.03, 0.033 - clearance, 0.016);
-      b.shadow.material.opacity = 0.95 / (1 + clearance * 0.43);
+      b.shadow.material.opacity = (atLip * 0.95) / (1 + clearance * 0.43);
       b.shadow.scale.setScalar(0.52 + Math.min(0.42, 0.12 * clearance));
       if (!this.preview && !this.reduced) {
         const style = skins[b.id] || skins.classic;
@@ -415,18 +449,10 @@ export class CourseView {
           !!style.effect,
         );
       }
-      if (b.holedAt != null) {
-        const f = Math.min(1, (now - b.holedAt) / 450);
-        b.root.scale.setScalar(1 - f * f);
-        b.root.position.y -= 0.32 * f * f;
-        b.root.visible = f < 1;
-      } else {
-        b.root.visible = true;
-        b.root.scale.setScalar(1);
-      }
       this.spinAxis.set(pos.z - oldZ, 0, oldX - pos.x);
       const travel = this.spinAxis.length();
-      if (travel > 1e-5 && travel < 3) b.mesh.rotateOnWorldAxis(this.spinAxis.normalize(), travel / 0.31);
+      if (travel > 1e-5 && travel < 3)
+        b.mesh.rotateOnWorldAxis(this.spinAxis.normalize(), travel / ballRadius);
       if (b.flame) {
         b.flame.position.set(-vx * 0.013, 0.72, -vz * 0.013);
         b.flame.scale.set(0.5 + 0.045 * Math.sin(now * 0.012), 0.76 + 0.11 * Math.sin(now * 0.016), 1);
@@ -442,6 +468,16 @@ export class CourseView {
       });
     }
     const own = this.balls.get(this.id);
+    // Lift for the closest player, then lower gently once the green is clear.
+    const lift = 1 - T.MathUtils.smoothstep(nearest, 1.15, 3.4);
+    this.flagLift = Math.max(lift, this.flagLift - dt * 2.2);
+    this.actors.update(
+      now / 1000,
+      trackTime == null ? now / 1000 : trackTime + Math.min(0.1, (now - this.receivedAt) / 1000),
+      this.overhead ? undefined : own?.player.z,
+      own?.player,
+      this.flagLift,
+    );
     const subject =
       own && (!own.player.holed || now - own.holedAt < 1350)
         ? own
@@ -529,7 +565,10 @@ export class CourseView {
   follow(subject, dt, now) {
     const aspect = this.camera.aspect,
       portrait = aspect < 1;
-    const ball = subject?.root.position;
+    // The camera settles on the green instead of following the ball underground.
+    const cup = this.actors.cup;
+    const ball = subject && this.greenTarget.copy(subject.root.position);
+    if (subject?.sink) ball.y = Math.max(ball.y, cup.y + (ball.z - cup.z) * cup.slope);
     const extent = Math.max(this.h.length * 1.04, this.h.width * 1.41);
     const scale = Math.max(0.88, 1.23 / aspect);
     let lens = 43;
@@ -606,6 +645,15 @@ export class CourseView {
         );
       }
       this.target.set(pos.x + dx * pose.lead, center + pose.rise, pos.z + dz * pose.lead);
+      if (subject.sink && !this.reduced) {
+        const focus = T.MathUtils.smootherstep(now - subject.holedAt, 0, dropMs);
+        const zoom = (portrait ? 1.28 : 1) * Math.max(1, this.orbit.distanceScale * 0.68);
+        this.camera.position.lerp(
+          this.labelPoint.set(cup.x - dx * 2.45 * zoom, cup.y + 3.35 * zoom, cup.z - dz * 2.45 * zoom),
+          focus,
+        );
+        this.target.lerp(this.labelPoint.set(cup.x, cup.y + 0.05, cup.z), focus);
+      }
       lens =
         (portrait ? 51 : 44) +
         (this.reduced ? 0 : moving * 5.7 + release * 2.7 - 2.1 * (this.swingPull ?? this.charge ?? 0));
