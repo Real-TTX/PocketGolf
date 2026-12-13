@@ -10,6 +10,65 @@ export function sample(track, z) {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, half: a.half + (b.half - a.half) * t, z };
 }
 
+// Follow each bend with a mitred profile. The inner face stays on the server's collision line.
+function edging(sections, p, quad, block, g) {
+  const rim = [
+    ...sections.map((s) => new T.Vector3(s.x + s.half, s.y, s.z)),
+    ...[...sections].reverse().map((s) => new T.Vector3(s.x - s.half, s.y, s.z)),
+  ];
+  const normals = rim.map((v, i) => {
+    const next = rim[(i + 1) % rim.length];
+    return new T.Vector3(v.z - next.z, 0, next.x - v.x).normalize();
+  });
+  const miters = normals.map((v, i) => {
+    const bisector = v
+      .clone()
+      .add(normals[(i + normals.length - 1) % normals.length])
+      .normalize();
+    return bisector.multiplyScalar(1 / Math.max(0.45, v.dot(bisector)));
+  });
+  // Recessed plinth, replaceable cushion, brass reveal, bevel and cap.
+  const profile = [
+    [0, -0.045],
+    [0, 0.068],
+    [0.008, 0.095],
+    [0.008, 0.252],
+    [0.002, 0.269],
+    [0.002, 0.308],
+    [0.046, 0.354],
+    [0.24, 0.354],
+    [0.28, 0.315],
+    [0.28, -0.04],
+  ];
+  const lacquer = new T.Color(p.rail).lerp(new T.Color(p.edge), 0.46).getHex();
+  const shade = new T.Color(p.edge).multiplyScalar(0.53).getHex();
+  const glint = new T.Color(p.rail).lerp(new T.Color('#fff6de'), 0.46).getHex();
+  const colors = [shade, p.edge, lacquer, shade, p.rail, glint, p.rail, lacquer, p.edge];
+  const rings = rim.map((v, i) =>
+    profile.map(([offset, y]) => {
+      const point = v.clone().addScaledVector(miters[i], offset);
+      return [point.x, point.y + y, point.z];
+    }),
+  );
+  for (let i = 0; i < rim.length; i++) {
+    const start = rings[i],
+      end = rings[(i + 1) % rim.length];
+    for (let k = 0; k < colors.length; k++) quad(start[k], start[k + 1], end[k + 1], end[k], colors[k]);
+    const a = rim[i],
+      b = rim[(i + 1) % rim.length];
+    const count = Math.max(1, Math.round(a.distanceTo(b) / 3.4));
+    for (let j = 0; j < count; j++) {
+      const point = a
+        .clone()
+        .lerp(b, (j + 0.5) / count)
+        .addScaledVector(normals[i], 0.14);
+      const strap = block(g, p.edge, point.x, point.y + 0.343, point.z, 0.253, 0.046, 0.2);
+      strap.rotation.y = Math.atan2(-normals[i].z, normals[i].x);
+      block(g, glint, point.x, point.y + 0.371, point.z, 0.075, 0.016, 0.075, strap.rotation.y);
+    }
+  }
+}
+
 // Build every floor, skirt and rail from the same section endpoints the server collides with.
 export function ribbon(g, h, p, kit) {
   const { block, shape, round } = kit,
@@ -23,7 +82,7 @@ export function ribbon(g, h, p, kit) {
     m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), to.sub(from).normalize());
     return m;
   }
-  function quad(a, b, c, d, color) {
+  function quad(a, b, c, d, color, surface) {
     const geo = new T.BufferGeometry();
     geo.setAttribute(
       'position',
@@ -33,8 +92,33 @@ export function ribbon(g, h, p, kit) {
       ),
     );
     geo.computeVertexNormals();
+    // Floor vertices carry both distances to their side rails. Interpolation also
+    // works through corners where consecutive cross sections differ in width.
+    if (surface) {
+      const [material, start, end] = surface;
+      const left = [material, 0, start],
+        right = [material, start, 0];
+      const farRight = [material, end, 0],
+        farLeft = [material, 0, end];
+      const values = [
+        left,
+        right,
+        farRight,
+        left,
+        farRight,
+        farLeft,
+        farRight,
+        right,
+        left,
+        farLeft,
+        farRight,
+        left,
+      ];
+      geo.setAttribute('surface', new T.Float32BufferAttribute(values.flat(), 3));
+    }
     shape(g, geo, color, 0, 0, 0, 1, 1, 1);
   }
+  edging(sections, p, quad, block, g);
   const point = (s, side, dy = 0) => [s.x + side * s.half, s.y + dy, s.z];
   for (let i = 1; i < sections.length; i++) {
     const a = sections[i - 1],
@@ -50,8 +134,26 @@ export function ribbon(g, h, p, kit) {
         point(s, 1),
         point(e, 1),
         point(e, -1),
-        bridge ? (n % 2 ? '#b18d61' : '#c8a378') : n % 2 ? p.grass : p.stripe,
+        bridge ? (n % 2 ? '#a9794d' : '#bb895b') : p.grass,
+        [bridge ? 2 : 1, s.half * 2, e.half * 2],
       );
+      if (bridge) {
+        beam(point(s, -1, 0.008), point(s, 1, 0.008), '#624135', 0.029, 0.015);
+        for (const side of [-1, 1]) {
+          const pin = sample(tr, (s.z + e.z) / 2);
+          shape(
+            g,
+            round,
+            '#514842',
+            pin.x + side * (pin.half - 0.27),
+            pin.y + 0.009,
+            pin.z,
+            0.045,
+            0.02,
+            0.045,
+          );
+        }
+      }
       for (const side of [-1, 1]) {
         const bottom = bridge ? 0.38 : s.y + 0.93,
           endBottom = bridge ? 0.38 : e.y + 0.93;
@@ -65,7 +167,6 @@ export function ribbon(g, h, p, kit) {
         }
       }
     }
-    for (const side of [-1, 1]) beam(point(a, side, 0.18), point(b, side, 0.18), p.rail, 0.21, 0.38);
     if (bridge) {
       for (const side of [-1, 1]) {
         for (const s of [a, b]) {
@@ -89,7 +190,6 @@ export function ribbon(g, h, p, kit) {
     }
   }
   for (const s of [sections[0], sections.at(-1)]) {
-    beam(point(s, -1, 0.18), point(s, 1, 0.18), p.rail, 0.21, 0.38);
     quad(point(s, -1), point(s, 1), point(s, 1, -s.y - 0.93), point(s, -1, -s.y - 0.93), p.edge);
   }
   if (h.tricks?.length) return;
@@ -124,10 +224,10 @@ export function hazardPose(m, time) {
 
 export function movingKit(root, h, p, theme) {
   const tr = h.track,
-    m = tr.mover,
-    pivot = new T.Group();
-  root.add(pivot);
-  pivot.visible = m.kind !== 'none';
+    m = tr.mover;
+  if (m.kind === 'none' && tr.span.kind !== 'tunnel') return () => {};
+  const pivot = new T.Group();
+  if (m.kind !== 'none') root.add(pivot);
   const piece = (parent, geometry, color, x, y, z) => {
     const mesh = new T.Mesh(
       geometry,
@@ -201,10 +301,12 @@ export function movingKit(root, h, p, theme) {
     roof.material.side = T.DoubleSide;
   }
   return (time, subjectZ) => {
-    const pose = hazardPose(m, time);
-    pivot.position.set(pose.x, y + pose.bottom, m.z);
-    pivot.rotation.y = -pose.angle;
-    if (roller) roller.rotation.x = (pose.x - m.x) / 0.33;
+    if (m.kind !== 'none') {
+      const pose = hazardPose(m, time);
+      pivot.position.set(pose.x, y + pose.bottom, m.z);
+      pivot.rotation.y = -pose.angle;
+      if (roller) roller.rotation.x = (pose.x - m.x) / 0.33;
+    }
     if (roof) {
       const a = tr.sections[tr.span.first],
         b = tr.sections[tr.span.last];

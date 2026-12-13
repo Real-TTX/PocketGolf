@@ -1,5 +1,8 @@
 import * as T from '../lib/three/three.module.js';
-import { animatedWorld, courseMesh, looks } from './world.js';
+import { animatedWorld, courseMesh } from './world.js';
+import { daylight } from './daylight.js';
+import { Putter, surface } from './putter.js';
+import { Feedback } from './feedback.js';
 
 export const skins = {
   classic: { label: 'Clubweiß', color: '#fffbdf', mark: '', effect: '' },
@@ -9,7 +12,7 @@ export const skins = {
   star: { label: 'Sternchen', color: '#fad663', mark: '★', effect: '' },
   eightball: { label: 'Achter', color: '#373c48', mark: '8', effect: '' },
 };
-const ballGeometry = new T.SphereGeometry(0.31, 26, 18);
+const ballGeometry = new T.SphereGeometry(0.31, 48, 32);
 const diskGeometry = new T.CircleGeometry(1, 28);
 const mats = new Map(),
   haloMats = new Map();
@@ -51,19 +54,22 @@ function ballMaterial(id) {
   const ctx = c.getContext('2d');
   ctx.fillStyle = s.color;
   ctx.fillRect(0, 0, 512, 256);
-  for (let row = 0; row < 14; row++)
-    for (let i = 0; i < 31; i++) {
-      const x = (i + (row % 2) / 2) * 17,
-        y = row * 19;
-      ctx.fillStyle = '#2126311c';
+  if (id === 'classic') {
+    ctx.fillStyle = '#294347';
+    ctx.fillRect(0, 121, 512, 4);
+    ctx.fillStyle = '#28af81';
+    ctx.fillRect(0, 128, 512, 6);
+    for (const x of [128, 384]) {
+      ctx.fillStyle = '#123d37';
       ctx.beginPath();
-      ctx.ellipse(x, y, 4.7, 3.8, 0, 0, 2 * Math.PI);
+      ctx.arc(x, 106, 14, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff48';
-      ctx.beginPath();
-      ctx.ellipse(x + 0.5, y + 1.5, 3.7, 2.1, 0, 0, 2 * Math.PI);
-      ctx.fill();
+      ctx.fillStyle = '#f0ff95';
+      ctx.font = 'italic 900 18px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('P', x, 112);
     }
+  }
   if (s.mark)
     for (const x of [128, 384]) {
       ctx.fillStyle = id === 'eightball' ? '#f8f3e7' : '#ffffffae';
@@ -78,9 +84,36 @@ function ballMaterial(id) {
     }
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
+  const depth = document.createElement('canvas');
+  depth.width = 512;
+  depth.height = 256;
+  const dc = depth.getContext('2d');
+  dc.fillStyle = '#fff';
+  dc.fillRect(0, 0, 512, 256);
+  for (let row = 1; row < 16; row++) {
+    const n = Math.max(4, Math.round(32 * Math.sin((row * Math.PI) / 16)));
+    for (let i = 0; i < n; i++) {
+      const px = ((i + 0.25 + 0.5 * (row % 2)) * 512) / n,
+        py = row * 16;
+      dc.fillStyle = '#484848';
+      ctx.fillStyle = 'rgba(15,35,46,.095)';
+      ctx.beginPath();
+      ctx.ellipse(px, py, (5.3 * 32) / n, 5.3, 0, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.32)';
+      ctx.beginPath();
+      ctx.ellipse(px, py + 1, (4.2 * 32) / n, 3.8, 0, 0, 2 * Math.PI);
+      ctx.fill();
+      dc.beginPath();
+      dc.ellipse(px, py, (6.1 * 32) / n, 6.1, 0, 0, 2 * Math.PI);
+      dc.fill();
+    }
+  }
   const material = new T.MeshStandardMaterial({
     map,
-    roughness: 0.43,
+    bumpMap: new T.CanvasTexture(depth),
+    bumpScale: 0.06,
+    roughness: 0.32,
     emissive: s.effect ? s.color : '#000000',
     emissiveIntensity: s.effect ? 0.22 : 0,
   });
@@ -103,28 +136,19 @@ function haloMaterial(id) {
   haloMats.set(id, m);
   return m;
 }
-const shadowMaterial = new T.MeshBasicMaterial({
-  color: '#293e39',
-  transparent: true,
-  opacity: 0.26,
-  depthWrite: false,
-});
-const arrowMaterial = new T.MeshBasicMaterial({ color: '#fff6d0', depthTest: false });
-function aimArrow() {
-  const g = new T.Group();
-  const stick = new T.Mesh(new T.BoxGeometry(0.09, 0.025, 1.3), arrowMaterial);
-  stick.position.z = -1.05;
-  g.add(stick);
-  for (const s of [-1, 1]) {
-    const wing = new T.Mesh(new T.BoxGeometry(0.09, 0.025, 0.55), arrowMaterial);
-    wing.rotation.y = s * 0.67;
-    wing.position.set(s * 0.15, 0, -1.62);
-    g.add(wing);
-  }
-  g.renderOrder = 5;
-  g.children.forEach((c) => (c.renderOrder = 5));
-  return g;
+function contactShadow() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d'),
+    g = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
+  g.addColorStop(0, 'rgba(9,24,34,.72)');
+  g.addColorStop(0.42, 'rgba(13,25,30,.41)');
+  g.addColorStop(1, 'rgba(18,30,31,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new T.CanvasTexture(c);
 }
+const shadowTexture = contactShadow();
 function makeBall(id) {
   const root = new T.Group(),
     s = skins[id] || skins.classic;
@@ -138,7 +162,10 @@ function makeBall(id) {
   aura.visible = false;
   root.add(aura);
   mesh.userData.phaseAura = aura;
-  const shadow = new T.Mesh(diskGeometry, shadowMaterial);
+  const shadow = new T.Mesh(
+    diskGeometry,
+    new T.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false }),
+  );
   shadow.scale.set(0.4, 0.26, 1);
   shadow.position.set(0.085, 0.021, 0.075);
   shadow.rotation.x = -Math.PI / 2;
@@ -160,7 +187,30 @@ function makeBall(id) {
       }
     }
   }
-  return { root, mesh, sparks, flame, id };
+  return { root, mesh, sparks, flame, id, shadow, path: [] };
+}
+
+// Project a label from the rendered ball so it stays attached during interpolation.
+// Nearby balls can share a skin. Keep the shot line unobstructed while charging.
+function nameplate(canvas, player) {
+  if (!canvas.parentNode || !player.name) return;
+  const tag = document.createElement('span');
+  tag.className = 'golfer-tag';
+  // Keep the suffix visible, even when two names differ only by a number.
+  const letters = Array.from(player.name);
+  const prefix = document.createElement('span');
+  prefix.textContent = letters.slice(0, -3).join('');
+  tag.append(prefix, letters.slice(-3).join(''));
+  tag.setAttribute('aria-hidden', 'true');
+  tag.style.setProperty('--swatch', (skins[player.skin] || skins.classic).color);
+  tag.hidden = true;
+  canvas.after(tag);
+  return tag;
+}
+function removeBall(scene, b) {
+  scene.remove(b.root);
+  b.shadow.material.dispose();
+  b.tag?.remove();
 }
 
 export class CourseView {
@@ -178,40 +228,15 @@ export class CourseView {
       powerPreference: preview ? 'low-power' : 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preview ? 1.5 : 1.75));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = T.PCFShadowMap;
     this.scene = new T.Scene();
-    this.sky = new T.Mesh(
-      new T.SphereGeometry(160, 28, 12),
-      new T.ShaderMaterial({
-        side: T.BackSide,
-        depthWrite: false,
-        uniforms: { zenith: { value: new T.Color() }, horizon: { value: new T.Color() }, day: { value: 1 } },
-        vertexShader:
-          'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `varying vec3 dir;uniform vec3 zenith;uniform vec3 horizon;uniform float day;
-        void main(){vec3 n=normalize(dir);float h=smoothstep(-.05,.72,n.y);float sun=max(dot(n,normalize(vec3(-.6,.33,-.9))),0.);
-          vec3 sky=mix(horizon,zenith,h)+day*vec3(.62,.35,.15)*(pow(sun,30.)*.35+smoothstep(.9982,.9991,sun));
-          gl_FragColor=vec4(sky,1.);
-          #include <colorspace_fragment>
-        }`,
-      }),
-    );
-    this.sky.renderOrder = -2;
-    this.scene.add(this.sky);
-    this.camera = new T.PerspectiveCamera(42, 1, 0.1, 220);
-    this.scene.add(new T.HemisphereLight('#fff8e3', '#a0aaa1', 2.45));
-    const sun = new T.DirectionalLight('#fff1d2', 2.15);
-    sun.position.set(-18, 29, 13);
-    sun.castShadow = true;
-    Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 30, bottom: -30, near: 1, far: 90 });
-    sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.normalBias = 0.035;
-    this.scene.add(sun);
-    this.arrow = aimArrow();
-    this.scene.add(this.arrow);
-    this.arrow.visible = false;
+    this.camera = new T.PerspectiveCamera(43, 1, 0.08, 230);
+    this.light = daylight(this.scene, this.renderer, preview);
+    this.feedback = new Feedback(this.scene);
+    this.putter = new Putter(this.scene);
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.wantedTarget = new T.Vector3();
+    this.spinAxis = new T.Vector3();
+    this.labelPoint = new T.Vector3();
     this.target = new T.Vector3();
     this.desired = new T.Vector3();
     this.lastTime = performance.now();
@@ -231,17 +256,27 @@ export class CourseView {
     this.terrain = courseMesh(theme, h);
     this.scene.add(this.terrain);
     this.h = h;
-    const c = new T.Color((looks[theme] || looks.alpine).sky);
-    this.sky.material.uniforms.zenith.value.copy(c).multiplyScalar(0.65);
-    this.sky.material.uniforms.horizon.value
-      .copy(c)
-      .lerp(new T.Color(theme === 'lunar' ? '#56516c' : '#fff0c8'), theme === 'spooky' ? 0.12 : 0.35);
-    this.sky.material.uniforms.day.value = ['lunar', 'spooky', 'kitchen'].includes(theme) ? 0 : 1;
-    this.scene.background = c;
-    this.scene.fog = new T.FogExp2(c, 0.01);
-    for (const obj of this.balls.values()) this.scene.remove(obj.root);
-    this.balls.clear();
+    this.theme = theme;
+    this.light.set(theme);
+    this.haze = this.scene.fog.density;
+    this.overviewAspect = 0;
+    this.putter.reset();
+    this.feedback.clear();
+    this.clearPlayers();
+    this.followSpeed = 0;
+    this.strikeAt = -Infinity;
     this.snapCamera = true;
+    this.openedAt = performance.now();
+  }
+  clearPlayers() {
+    for (const b of this.balls.values()) {
+      removeBall(this.scene, b);
+    }
+    this.balls.clear();
+  }
+  strike() {
+    this.strikeAt = performance.now();
+    this.putter.strike(this.strikeAt);
   }
   frame(snapshot, id, angle, enabled) {
     this.state = snapshot;
@@ -254,11 +289,35 @@ export class CourseView {
       present.add(p.id);
       let b = this.balls.get(p.id);
       if (!b || b.id !== p.skin) {
-        if (b) this.scene.remove(b.root);
+        if (b) {
+          removeBall(this.scene, b);
+          this.feedback.remove(p.id);
+        }
         b = makeBall(p.skin);
-        b.root.position.set(p.x, 0, p.z);
+        if (!this.preview) b.tag = nameplate(this.canvas, p);
+        b.root.position.set(p.x, p.y || 0, p.z);
         this.scene.add(b.root);
         this.balls.set(p.id, b);
+      }
+      const prev = b.player;
+      if (!this.preview && prev && !prev.holed) {
+        const speed = Math.hypot(p.vx, p.vz);
+        const jump = Math.hypot(p.x - prev.x, p.z - prev.z);
+        if (p.holed && !p.capped) {
+          if (!this.reduced) this.feedback.burst(new T.Vector3(p.x, p.y, p.z), 'cup');
+        } else if (p.strokes > prev.strokes && speed > 1.3) {
+          this.feedback.burst(b.root.position, 'launch', speed / 23);
+        } else if (jump > 4) {
+          b.path.length = 0;
+          this.feedback.remove(p.id);
+          this.feedback.burst(new T.Vector3(p.x, p.y, p.z), 'arrival', 0.9);
+        } else if ((prev.vy < -1 && !p.vy) || Math.hypot(p.vx - prev.vx, p.vz - prev.vz) > 6) {
+          this.feedback.burst(b.root.position, 'impact', 0.42);
+        }
+      }
+      if (!b.path.length || b.path.at(-1).time !== snapshot.trackTime) {
+        b.path.push({ time: snapshot.trackTime, x: p.x, y: p.y || 0, z: p.z });
+        if (b.path.length > 6) b.path.shift();
       }
       b.player = p;
       if (p.holed && b.holedAt == null) b.holedAt = performance.now();
@@ -266,7 +325,8 @@ export class CourseView {
     }
     for (const [key, b] of this.balls)
       if (!present.has(key)) {
-        this.scene.remove(b.root);
+        removeBall(this.scene, b);
+        this.feedback.remove(key);
         this.balls.delete(key);
       }
   }
@@ -290,26 +350,59 @@ export class CourseView {
       this.overhead ? undefined : this.balls.get(this.id)?.player.z,
       this.balls.get(this.id)?.player,
     );
-    const ease = 1 - Math.exp(-14 * dt);
+    this.light.update(now / 1000);
+    this.feedback.tick(dt);
+    const renderTime = (trackTime || 0) + Math.min(0.09, (now - this.receivedAt) / 1000) - 0.055;
     for (const b of this.balls.values()) {
       const { x, z, vx, vz } = b.player;
       b.mesh.userData.phaseAura.visible = Boolean(b.player.phased);
       const oldX = b.root.position.x,
         oldZ = b.root.position.z;
-      b.root.position.x = T.MathUtils.lerp(oldX, x, ease);
-      b.root.position.z = T.MathUtils.lerp(oldZ, z, ease);
-      b.root.position.y = T.MathUtils.lerp(b.root.position.y, b.player.y || 0, ease);
+      while (b.path.length > 2 && b.path[1].time <= renderTime) b.path.shift();
+      const a = b.path[0],
+        next = b.path[1];
+      if (next && next.time > a.time && next.time - a.time < 0.25) {
+        const f = T.MathUtils.clamp((renderTime - a.time) / (next.time - a.time), 0, 1);
+        b.root.position.set(
+          T.MathUtils.lerp(a.x, next.x, f),
+          T.MathUtils.lerp(a.y, next.y, f),
+          T.MathUtils.lerp(a.z, next.z, f),
+        );
+      } else b.root.position.set(x, b.player.y || 0, z);
+      const pos = b.root.position;
+      const floor = surface(this.h, pos.x, pos.z, pos.y, trackTime || 0);
+      const clearance = Math.max(0, pos.y - floor);
+      const slope =
+        (surface(this.h, pos.x, pos.z + 0.035, pos.y, trackTime || 0) -
+          surface(this.h, pos.x, pos.z - 0.035, pos.y, trackTime || 0)) /
+        0.07;
+      b.shadow.rotation.x = -Math.PI / 2 - Math.atan(slope);
+      b.shadow.position.set(0.03, 0.033 - clearance, 0.016);
+      b.shadow.material.opacity = 0.95 / (1 + clearance * 0.43);
+      b.shadow.scale.setScalar(0.52 + Math.min(0.42, 0.12 * clearance));
+      if (!this.preview && !this.reduced) {
+        const style = skins[b.id] || skins.classic;
+        this.feedback.trail(
+          b.player.id,
+          pos,
+          b.player.holed ? 0 : Math.hypot(vx, vz),
+          style.color,
+          now,
+          !!style.effect,
+        );
+      }
       if (b.holedAt != null) {
         const f = Math.min(1, (now - b.holedAt) / 450);
         b.root.scale.setScalar(1 - f * f);
-        b.root.position.y -= 0.14 * f;
+        b.root.position.y -= 0.32 * f * f;
         b.root.visible = f < 1;
       } else {
         b.root.visible = true;
         b.root.scale.setScalar(1);
       }
-      b.mesh.rotation.x += (b.root.position.z - oldZ) / 0.31;
-      b.mesh.rotation.z -= (b.root.position.x - oldX) / 0.31;
+      this.spinAxis.set(pos.z - oldZ, 0, oldX - pos.x);
+      const travel = this.spinAxis.length();
+      if (travel > 1e-5 && travel < 3) b.mesh.rotateOnWorldAxis(this.spinAxis.normalize(), travel / 0.31);
       if (b.flame) {
         b.flame.position.set(-vx * 0.013, 0.72, -vz * 0.013);
         b.flame.scale.set(0.5 + 0.045 * Math.sin(now * 0.012), 0.76 + 0.11 * Math.sin(now * 0.016), 1);
@@ -325,51 +418,170 @@ export class CourseView {
       });
     }
     const own = this.balls.get(this.id);
-    const subject = own?.root.visible ? own : [...this.balls.values()].find((b) => b.root.visible);
-    const factor = this.snapCamera ? 1 : 1 - Math.exp(-7 * dt);
-    if (this.preview || this.overhead || !subject) {
-      const extent = Math.max(this.h.length * 1.04, this.h.width * 1.41);
-      const scale = Math.max(0.88, 1.23 / this.camera.aspect);
-      if (this.preview) {
-        const orbit = this.tour ? Math.sin(now * 0.000095) * 0.34 : 0;
-        const distance = this.tour ? Math.max(0.88, Math.min(1.16, scale)) : scale;
-        this.desired.set(
-          extent * (0.48 + orbit) * distance,
-          extent * (this.tour ? 0.41 : 0.49) * distance,
-          extent * (0.77 - orbit * 0.16) * distance,
-        );
-        this.target.set(0, 1.25, -this.h.length * 0.11);
-      } else {
-        this.desired.set(extent * 0.58 * scale, extent * 0.85 * scale, extent * 0.85 * scale);
-        this.target.lerp(new T.Vector3(0, 0, -this.h.length * 0.03), factor);
-      }
-    } else {
-      const pos = subject.root.position,
-        dx = Math.cos(this.angle),
-        dz = Math.sin(this.angle);
-      const distance = this.camera.aspect < 1 ? 8.2 : 7.2;
-      this.desired.set(pos.x - dx * distance, 3.8 + pos.y, pos.z - dz * distance);
-      this.target.lerp(new T.Vector3(pos.x + dx * 3.4, 0.15 + pos.y, pos.z + dz * 3.4), factor);
-    }
-    this.camera.position.lerp(this.desired, factor);
-    this.camera.lookAt(this.target);
-    this.snapCamera = false;
-    this.arrow.visible = Boolean(own?.root.visible && this.enabled);
-    if (this.arrow.visible) {
-      this.arrow.position.copy(own.root.position);
-      this.arrow.position.y += 0.08;
-      this.arrow.rotation.y = -Math.PI / 2 - this.angle;
-      this.arrow.scale.set(1 + 0.15 * (this.charge || 0), 1, 1 + 1.6 * (this.charge || 0));
-    }
+    const subject =
+      own && (!own.player.holed || now - own.holedAt < 1350)
+        ? own
+        : this.balls.get(this.state?.activePlayerId) ||
+          [...this.balls.values()].find((b) => b.root.visible) ||
+          own;
+    this.follow(subject, dt, now);
+    this.scene.fog.density =
+      this.overhead || (this.preview && !this.tour)
+        ? Math.min(this.haze, 0.33 / this.camera.position.distanceTo(this.target))
+        : this.haze;
+    if (!this.preview) this.putter.update(this, own, dt, now, trackTime || 0);
     this.renderer.render(this.scene, this.camera);
+    if (!this.preview) this.placeTags();
+  }
+  placeTags() {
+    const occupied = [];
+    const visible = this.balls.size > 1 && !this.charge && this.followSpeed < 0.31;
+    const active = this.state?.activePlayerId;
+    const compact = this.width < 650;
+    const items = [...this.balls.values()];
+    // The golfer taking their turn has priority if the group bunches up.
+    if (active) items.sort((a, b) => Number(b.player.id === active) - Number(a.player.id === active));
+    for (const b of items) {
+      const tag = b.tag;
+      if (!tag) continue;
+      const isActive = b.player.id === active,
+        own = b.player.id === this.id;
+      if (!visible || b.player.holed || (own && this.enabled)) {
+        if (!tag.hidden) tag.hidden = true;
+        continue;
+      }
+      const point = this.labelPoint.copy(b.root.position);
+      point.y += 0.74;
+      point.project(this.camera);
+      const x = Math.round(((point.x + 1) * this.width) / 2);
+      let y = Math.round(((1 - point.y) * this.height) / 2) - 5;
+      const half = Math.min(compact ? 42 : 60, 19 + 4 * (own ? 2 : b.player.name.length));
+      const conflict = () =>
+        occupied.some((p) => Math.abs(p.x - x) < half + p.half + 4 && Math.abs(p.y - y) < 26);
+      if (conflict()) y -= 26;
+      if (
+        point.z < 0 ||
+        point.z > 1 ||
+        x < half + 3 ||
+        x > this.width - half - 3 ||
+        y < 75 ||
+        y > this.height - 72 ||
+        conflict()
+      ) {
+        if (!tag.hidden) tag.hidden = true;
+        continue;
+      }
+      occupied.push({ x, y, half });
+      if (own && tag.textContent !== 'Du') tag.textContent = 'Du';
+      tag.classList.toggle('on-turn', isActive || own);
+      tag.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
+      if (tag.hidden) tag.hidden = false;
+    }
+  }
+  // Solve the camera distance for each rail in camera space. Reserve room above and
+  // below the green for the HUD without shrinking long courses on portrait displays.
+  fitOverview(aspect) {
+    this.overviewAspect = aspect;
+    const eye = new T.Vector3(aspect < 1 ? 0 : 0.32, 1, aspect < 1 ? 0.35 : 0.68).normalize();
+    const right = new T.Vector3(eye.z, 0, -eye.x).normalize();
+    const up = new T.Vector3().crossVectors(eye, right);
+    const rails = this.h.track.sections.flatMap((p) =>
+      [-1, 1].map((side) => new T.Vector3(p.x + side * (p.half + 0.52), p.y, p.z)),
+    );
+    const bounds = new T.Box3().setFromPoints(rails);
+    const center = bounds.getCenter(new T.Vector3());
+    center.z += this.h.length * 0.04;
+    const halfHeight = Math.tan(T.MathUtils.degToRad(43 / 2));
+    let distance = 0;
+    for (const point of rails) {
+      point.sub(center);
+      const widthFit = Math.abs(point.dot(right)) / (halfHeight * aspect * 0.91);
+      const heightFit = Math.abs(point.dot(up)) / (halfHeight * (aspect < 1 ? 0.74 : 0.68));
+      distance = Math.max(distance, point.dot(eye) + Math.max(widthFit, heightFit));
+    }
+    this.overviewCenter = center;
+    this.overviewEye = eye.multiplyScalar(distance + 1.6).add(center);
+  }
+  follow(subject, dt, now) {
+    const aspect = this.camera.aspect,
+      portrait = aspect < 1;
+    const pos = subject?.root.position;
+    const extent = Math.max(this.h.length * 1.04, this.h.width * 1.41);
+    const scale = Math.max(0.88, 1.23 / aspect);
+    let lens = 43;
+    if (this.preview) {
+      const orbit = this.tour && !this.reduced ? Math.sin((now - this.openedAt) * 0.00016) * 0.21 : 0;
+      const distance = this.tour ? Math.min(1.22, scale) : scale;
+      this.desired.set(
+        extent * (0.48 + orbit) * distance,
+        extent * (this.tour ? 0.38 : 0.49) * distance,
+        extent * (0.77 - orbit * 0.16) * distance,
+      );
+      this.wantedTarget.set(0, 1.25, -this.h.length * 0.11);
+      if (this.tour) {
+        const focus = this.h.finale || this.h.shortcut;
+        // The toaster sits beside the playable spring, halfway into the kitchen scenery.
+        const x = focus?.kind === 'toaster' ? focus.x + Math.sign(focus.x) * 3.2 : focus?.x || 0;
+        const z = focus?.z ?? focus?.nearZ ?? 0;
+        const radius = 21;
+        const angle = 0.53 + orbit;
+        this.desired.set(x + Math.sin(angle) * radius, portrait ? 10.3 : 9.5, z + Math.cos(angle) * radius);
+        this.wantedTarget.set(x, portrait ? -0.34 : 1.55, z);
+        const shift = portrait ? 0 : Math.min(6.7, 3.8 * aspect);
+        this.wantedTarget.x -= Math.cos(angle) * shift;
+        this.wantedTarget.z += Math.sin(angle) * shift;
+        this.desired.x -= Math.cos(angle) * shift;
+        this.desired.z += Math.sin(angle) * shift;
+        if (portrait) this.wantedTarget.y = -1.08;
+      }
+    } else if (this.overhead || !subject) {
+      if (this.overviewAspect !== aspect) this.fitOverview(aspect);
+      this.desired.copy(this.overviewEye);
+      this.wantedTarget.copy(this.overviewCenter);
+    } else {
+      const p = subject.player,
+        speed = Math.hypot(p.vx, p.vz);
+      this.followSpeed = T.MathUtils.lerp(this.followSpeed, Math.min(1, speed / 20), 1 - Math.exp(-5 * dt));
+      const moving = this.followSpeed;
+      const release = this.reduced ? 0 : Math.exp(-(now - this.strikeAt) / 177);
+      const intro = this.reduced ? 0 : 1 - T.MathUtils.smootherstep(now - this.openedAt, 0, 1120);
+      const dx = Math.cos(this.angle),
+        dz = Math.sin(this.angle);
+      const flight = Math.max(0, pos.y - surface(this.h, pos.x, pos.z, pos.y, this.state.trackTime || 0));
+      const distance = (portrait ? 7.2 : 6.25) + moving * 1.8 + 0.46 * release + intro * 3;
+      const uphill = Math.max(
+        0,
+        surface(this.h, pos.x + dx * 8, pos.z + dz * 8, pos.y, this.state.trackTime || 0) - pos.y,
+      );
+      const lift = (portrait ? 3.65 : 3.32) + moving * 1.55 + intro * 3.2 + Math.min(2.1, uphill * 0.93);
+      this.desired.set(pos.x - dx * distance, pos.y + lift - flight * 0.32, pos.z - dz * distance);
+      const lead = 3.45 + moving * 1.1;
+      this.wantedTarget.set(
+        pos.x + dx * lead + p.vx * 0.085,
+        pos.y + 0.21 + Math.min(0.6, uphill * 0.27) - flight * 0.19,
+        pos.z + dz * lead + p.vz * 0.085,
+      );
+      lens =
+        (portrait ? 51 : 44) + (this.reduced ? 0 : moving * 5.7 + release * 2.7 - 2.1 * (this.charge || 0));
+    }
+    const ease = this.snapCamera || this.preview ? 1 : 1 - Math.exp(-10 * dt);
+    this.camera.position.lerp(this.desired, ease);
+    this.target.lerp(this.wantedTarget, ease);
+    this.camera.lookAt(this.target);
+    if (Math.abs(this.camera.fov - lens) > 0.015) {
+      this.camera.fov = T.MathUtils.lerp(this.camera.fov, lens, ease);
+      this.camera.updateProjectionMatrix();
+    }
+    this.snapCamera = false;
   }
   dispose() {
-    this.sky.geometry.dispose();
-    this.sky.material.dispose();
+    this.light.dispose();
+    this.putter.dispose();
+    this.feedback.dispose();
+    this.clearPlayers();
     this.actors?.dispose();
     this.terrain?.geometry.dispose();
     this.terrain?.material.dispose();
-    this.arrow.children.forEach((m) => m.geometry.dispose());
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

@@ -1,9 +1,46 @@
+import { createAudio } from './audio.js';
 import { clubhouse } from './clubhouse.js';
 import { looks } from './world.js';
 import { CourseView, skins } from './course.js';
 import { PlanView } from './plan.js';
 
 const $ = (id) => document.getElementById(id);
+const audio = createAudio();
+function soundButton() {
+  $('sound').setAttribute('aria-pressed', String(audio.enabled));
+  $('sound').title = audio.enabled ? 'Ton ausschalten' : 'Ton einschalten';
+}
+soundButton();
+$('sound').onclick = () => {
+  audio.toggle();
+  soundButton();
+};
+window.addEventListener('pointerdown', audio.unlock, { passive: true });
+window.addEventListener('keydown', audio.unlock);
+let scoreTimer;
+let resultAt = 0;
+function scoreMoment(p, par) {
+  clearTimeout(scoreTimer);
+  const delta = p.strokes - par;
+  const label =
+    p.strokes === 1
+      ? 'Hole-in-one!'
+      : delta <= -3
+        ? 'Albatros!'
+        : delta === -2
+          ? 'Eagle!'
+          : delta === -1
+            ? 'Birdie!'
+            : delta === 0
+              ? 'Par'
+              : delta === 1
+                ? 'Bogey'
+                : 'Eingelocht!';
+  $('notice').hidden = true;
+  $('holeScore').textContent = label;
+  $('holeScore').hidden = false;
+  scoreTimer = setTimeout(() => ($('holeScore').hidden = true), 1650);
+}
 function elem(tag, text, cls) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -107,7 +144,13 @@ function help() {
   ])
     list.append(elem('li', sentence));
   const tips =
-    state?.phase === 'playing' ? [state.hole.tricks?.length && state.hole.track.tip, state.hole.shortcut?.tip, state.hole.finale?.tip].filter(Boolean) : [];
+    state?.phase === 'playing'
+      ? [
+          state.hole.tricks?.length && state.hole.track.tip,
+          state.hole.shortcut?.tip,
+          state.hole.finale?.tip,
+        ].filter(Boolean)
+      : [];
   showDialog('So spielst du', [list, ...tips.map((tip) => elem('p', tip))]);
 }
 $('help').onclick = help;
@@ -297,6 +340,10 @@ async function authenticate() {
   accountInfo();
 }
 function clearRoom() {
+  audio.reset();
+  clearTimeout(scoreTimer);
+  resultAt = 0;
+  $('holeScore').hidden = true;
   state = null;
   remember(sessionStorage, cacheKey, null);
   sceneKey = '';
@@ -341,6 +388,7 @@ async function connect() {
       });
       hub.onreconnecting(() => {
         connectionLost = true;
+        audio.reset();
         cancelCharge();
         updateHud();
         toast('Verbindung unterbrochen. Der Platz bleibt kurz reserviert.');
@@ -356,6 +404,7 @@ async function connect() {
       });
       hub.onclose(() => {
         connectionLost = true;
+        audio.reset();
         cancelCharge();
         updateHud();
         if (state) {
@@ -417,7 +466,8 @@ $('browse').onclick = () =>
     showDialog('Offene Lobbys', rows);
   });
 function enterMode(target) {
-  for (const id of ['home', 'lobby', 'game', 'result']) $(id).hidden = id !== target;
+  for (const id of ['home', 'lobby', 'game', 'result'])
+    $(id).hidden = id !== target && !(target === 'result' && id === 'game' && view);
   if (target !== previousMode) {
     $('dialog').close();
     cancelCharge();
@@ -428,7 +478,12 @@ function enterMode(target) {
 }
 function accept(s, initial = false) {
   if (!s || (!initial && (!state || s.code !== state.code || s.revision < state.revision))) return;
+  const previous =
+    state?.phase === 'playing' && state.code === s.code && state.holeIndex === s.holeIndex ? golfer() : null;
   state = s;
+  audio.frame(s, mine());
+  const current = golfer();
+  if (previous && !previous.holed && current?.holed && !current.capped) scoreMoment(current, s.hole.par);
   remember(sessionStorage, cacheKey, s.code);
   const c = courseFor(s.courseId),
     theme = c?.theme || s.courseId;
@@ -476,6 +531,7 @@ function accept(s, initial = false) {
     const key = s.code + '/' + s.holeIndex;
     if (sceneKey !== key) {
       sceneKey = key;
+      $('holeScore').hidden = true;
       view.setCourse(theme, s.hole);
       const p = golfer() || s.hole.tee;
       const next =
@@ -502,11 +558,16 @@ function accept(s, initial = false) {
       animation = requestAnimationFrame(tick);
     }
   } else if (s.phase === 'finished') {
-    enterMode('result');
-    if (animation) {
-      cancelAnimationFrame(animation);
-      animation = 0;
+    // The final putt and the final scoreboard arrive in one server snapshot.
+    // Keep drawing the cup celebration before covering it with the result.
+    if (previous && animation && view && s.players.every((p) => p.holed)) {
+      cancelCharge();
+      view.frame(s, mine(), angle, false);
+      $('shoot').disabled = true;
+      $('turnState').textContent = current?.capped ? 'Schlaglimit erreicht' : 'Eingelocht!';
+      resultAt = performance.now() + 1400;
     }
+    if (!resultAt) enterMode('result');
     const names = s.players.filter((p) => s.winnerIds.includes(p.id)).map((p) => p.name);
     $('winner').textContent =
       names.length === 1
@@ -622,12 +683,16 @@ function updateHud() {
 function cancelCharge() {
   charging = null;
   chargePointer = null;
+  audio.charge(0);
+  $('shoot').classList.remove('charging');
   $('powerBar').style.width = '0%';
   $('shootText').textContent = 'Schlag aufladen';
 }
 function startCharge() {
   if (charging != null || !canShoot() || $('dialog').open) return;
   charging = performance.now();
+  $('shoot').classList.add('charging');
+  $('notice').hidden = true;
 }
 const power = () => Math.min(1, 0.035 + Math.max(0, performance.now() - charging) / 1400);
 function fire() {
@@ -635,6 +700,7 @@ function fire() {
   const strength = power();
   cancelCharge();
   if (!canShoot()) return;
+  view.strike?.();
   shotPending = true;
   updateHud();
   once('shoot', async () => {
@@ -664,6 +730,15 @@ shot.onlostpointercapture = () => {
   if (chargePointer != null) cancelCharge();
 };
 function tick(now) {
+  if (state?.phase === 'finished' && resultAt) {
+    view.draw();
+    if (now < resultAt) {
+      animation = requestAnimationFrame(tick);
+      return;
+    }
+    resultAt = 0;
+    enterMode('result');
+  }
   if (state?.phase !== 'playing') {
     animation = 0;
     return;
@@ -674,6 +749,7 @@ function tick(now) {
   view.angle = angle;
   view.charge = charging == null ? 0 : power();
   view.enabled = canShoot();
+  if (charging != null) audio.charge(view.charge);
   view.draw();
   if (charging != null) {
     const pct = Math.round(power() * 100);
@@ -715,7 +791,8 @@ for (const [id, dir] of [
 $('cam').onclick = () => {
   view.overhead = !view.overhead;
   view.snapCamera = true;
-  $('cam').textContent = view.overhead ? 'Kugelkamera' : 'Übersicht';
+  $('cam').setAttribute('aria-pressed', String(view.overhead));
+  $('camText').textContent = view.overhead ? 'Kugelkamera' : 'Übersicht';
 };
 window.addEventListener('keydown', (e) => {
   if (state?.phase !== 'playing' || $('dialog').open || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -772,16 +849,22 @@ async function boot() {
           }
         : currentCourse(),
       index: courseIndex,
+      courses: catalog.courses,
+      canAdd: !$('plus').disabled,
+      canRemove: !$('minus').disabled,
       count: catalog.courses.length,
       bots: botCount,
-      mode: modeNames[$('mode').value],
+      mode: modeNames[state?.mode || $('mode').value],
       skin,
       room: state,
       host: state?.hostId === mine(),
       admin: session?.account?.isAdmin,
     }),
     (id) => {
-      if (id === 'mode') {
+      if (id.startsWith('course-')) {
+        courseIndex = Number(id.slice(7));
+        paintSelection();
+      } else if (id === 'mode') {
         const options = [...$('mode').options].filter((o) => !o.disabled);
         $('mode').value = options[(options.findIndex((o) => o.selected) + 1) % options.length].value;
         updateBots();

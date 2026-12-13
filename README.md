@@ -18,6 +18,8 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 
 **Steuerung.** Auf der Bahn waagerecht ziehen, die Pfeiltasten drücken oder die Pfeile neben dem Schlagknopf antippen. Leertaste oder Schlagknopf halten und zum Schlagen loslassen. Über **Übersicht** lässt sich die Bahn von oben betrachten.
 
+Beim Aufladen holt der Putter aus. Der Ring um die Kugel zeigt die Stärke, die gestrichelte Linie die Richtung. Namensschilder der Mitspieler blenden sich dabei aus. Über das Lautsprechersymbol kannst du die Spielgeräusche ausschalten. Der Browser merkt sich die Einstellung.
+
 ## Kurse und Kugeln
 
 | Spielwelt | So spielt sich der Kurs |

@@ -559,23 +559,6 @@ h3 {
   text-align: center;
   margin-top: 8px;
 }
-.resultcard {
-  max-width: 620px;
-  margin: 0 auto;
-  padding: 35px;
-  text-align: center;
-}
-.resultflag {
-  font-size: 40px;
-  color: #719051;
-}
-.resultcard h2 {
-  font: italic 800 44px/1 var(--display);
-}
-.resultcard p {
-  color: var(--muted);
-  margin: 7px 0 23px;
-}
 .score-scroll { max-width: 100%; overflow-x: auto; }
 .scoretable {
   border-collapse: collapse;
@@ -687,12 +670,23 @@ dialog::backdrop {
   pointer-events: none;
 }
 #game {
+  --hud-ink: #0b2728;
+  --hud-white: #fffef2;
+  --hud-glass: linear-gradient(145deg, #173b39f2, #0b2427f5);
+  --hud-lime: #d7fa66;
+  --hud-inset: clamp(14px, 2.4vw, 36px);
+  --hud-outline: 1px solid #e6fff43b;
+  --hud-shadow: 0 3px 4px #041e2226, 0 10px 24px #041e221f;
   position: fixed;
   inset: 0;
   background: #94bfa3;
+  color: var(--hud-white);
   z-index: 3;
   overflow: hidden;
   outline: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 #gameCanvas {
   display: block;
@@ -705,11 +699,77 @@ dialog::backdrop {
 #gameCanvas:active {
   cursor: grabbing;
 }
+.golfer-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  padding: 4px 10px 4px 21px;
+  border: 1px solid #fff5;
+  border-radius: 12px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hud-white);
+  background: #0c2629e6;
+  font: 700 11px/1.2 Inter, sans-serif;
+  box-shadow: 0 2px 6px #041e2236;
+}
+.golfer-tag::before {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  top: calc(50% - 4px);
+  left: 8px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px #fff6;
+}
+.golfer-tag.on-turn {
+  background: var(--hud-lime);
+  color: var(--hud-ink);
+}
+.golfer-tag:not([hidden]) {
+  display: flex;
+  white-space: pre;
+}
+.golfer-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 649px) {
+  .golfer-tag {
+    max-width: 84px;
+  }
+}
+#game svg {
+  display: block;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#game button {
+  touch-action: none;
+  color: inherit;
+  font-weight: 720;
+  transition: background-color 120ms, color 120ms, transform 120ms;
+}
+#game button:focus-visible {
+  outline: 3px solid var(--hud-white);
+  outline-offset: 3px;
+}
 .gamebar,
 .gamebottom {
   position: absolute;
-  left: max(16px, env(safe-area-inset-left));
-  right: max(16px, env(safe-area-inset-right));
+  left: max(var(--hud-inset), env(safe-area-inset-left));
+  right: max(var(--hud-inset), env(safe-area-inset-right));
   pointer-events: none;
 }
 .gamebar button,
@@ -717,95 +777,656 @@ dialog::backdrop {
   pointer-events: auto;
 }
 .gamebar {
-  top: max(15px, env(safe-area-inset-top));
+  top: max(var(--hud-inset), env(safe-area-inset-top));
   align-items: flex-start;
+  gap: 16px;
 }
 .gamebadge,
 .ballstatus,
-.gameactions button,
-.shotcontrols,
-.keyhint {
-  background: #173c35ec;
-  color: #fffde8;
-  border: 1px solid #fff3;
-  box-shadow: 0 2px 6px #193b3220;
+.gameactions,
+.shotcontrols {
+  box-shadow: var(--hud-shadow);
+  border: var(--hud-outline);
+  background: var(--hud-glass);
 }
 .gamebadge,
 .ballstatus {
-  padding: 9px 15px;
-  border-radius: 10px;
+  border-radius: 15px;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+.gamebadge {
+  display: flex;
+  align-items: stretch;
+  animation: card-in 280ms ease-out;
+}
+.holeflag {
+  display: grid;
+  place-items: center;
+  flex: 0 0 62px;
+  color: var(--hud-ink);
+  padding-right: 7px;
+  clip-path: polygon(0 0, 100% 0, 80% 100%, 0 100%);
+  background: linear-gradient(155deg, #eeff93, var(--hud-lime) 65%, #a4d75b);
+}
+#game .holeflag svg {
+  width: 30px;
+  height: 30px;
+  stroke-width: 2.2;
+}
+.holedetail {
+  align-self: center;
+  min-width: 0;
+  padding: 11px 22px 12px 8px;
 }
 .gamebadge small,
 .ballstatus small {
   display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 790;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--lime);
-  font-size: 10px;
-  font-weight: 750;
+  letter-spacing: 0.095em;
+  color: var(--hud-lime);
 }
 .gamebadge strong,
 .ballstatus strong {
-  font-size: 20px;
-  line-height: 1.3;
+  display: block;
+  font: italic 800 clamp(24px, 2.1vw, 32px) / 1.04 var(--display);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
 }
 .gameactions {
-  gap: 6px;
+  border-radius: 15px;
+  padding: 3px;
+  flex: none;
+  gap: 2px;
 }
 .gameactions button {
-  padding: 9px 13px;
-  font-size: 12px;
+  height: 42px;
+  min-width: 42px;
+  padding: 0 10px;
+  border-radius: 11px;
+  font-size: 13px;
+  gap: 8px;
+}
+#game #cam[aria-pressed='true'] {
+  background: #d7fa6626;
+  color: var(--hud-lime);
+}
+#sound[aria-pressed='true'] .soundoff,
+#sound[aria-pressed='false'] .soundon {
+  display: none;
+}
+#sound[aria-pressed='false'] .soundoff {
+  stroke: #ffa78b;
 }
 .gamebottom {
-  bottom: max(15px, env(safe-area-inset-bottom));
+  bottom: max(var(--hud-inset), env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: end;
-  gap: 8px;
+  gap: 16px;
 }
 .ballstatus {
   justify-self: start;
+  padding: 10px 18px 12px;
+}
+.ballstatus small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.ballstatus small::before {
+  content: '';
+  border-radius: 50%;
+  flex: 0 0 7px;
+  height: 7px;
+  background: currentColor;
+  box-shadow: 0 0 8px #d7fa6680;
+}
+.gamebottom:has(.charge:disabled) .ballstatus small {
+  color: #b7d5ce;
 }
 .shotcontrols {
-  border-radius: 35px;
+  align-self: center;
+  justify-self: center;
   padding: 5px;
-  gap: 6px;
+  gap: 5px;
+  border-radius: 22px;
   pointer-events: auto;
 }
 .aimBtn {
-  width: 36px;
-  height: 36px;
-  user-select: none;
-  touch-action: none;
+  width: 52px;
+  height: 54px;
+  border: none;
+  border-radius: 15px;
+  background: transparent;
 }
-.charge {
+#game .aimBtn svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 2.7;
+}
+#game .charge {
+  --meter-width: clamp(162px, 14vw, 228px);
+  width: calc(var(--meter-width) + 32px);
+  min-height: 58px;
   position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  background: var(--lime);
-  border-radius: 25px;
-  padding: 10px 17px;
-  color: #143a2f;
-  min-width: 155px;
-  user-select: none;
-  touch-action: none;
-  font-size: 13px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 7px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #eaff91, var(--hud-lime));
+  color: var(--hud-ink);
+  box-shadow: inset 0 1px #fffcc8, inset 0 -3px #a5cd43;
+  padding: 7px 0 10px;
 }
 .charge b {
-  position: relative;
+  font: italic 800 24px/1 var(--display);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }
-.charge i {
+.meter {
+  display: block;
+  position: relative;
+  border-radius: 3px;
+  width: var(--meter-width);
+  height: 6px;
+  background: #143b2e45;
+  overflow: hidden;
+  isolation: isolate;
+}
+#powerBar,
+.meter::after {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
+}
+#powerBar {
   width: 0%;
-  background: #ffb74f;
+  background: linear-gradient(90deg, #e2ff86 30%, #ffda69 68%, #ff9350 88%, #ff6656);
+  background-size: var(--meter-width) 100%;
+  box-shadow: inset -2px 0 #fffef5;
+}
+.meter::after {
+  content: '';
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--hud-lime) calc(10% - 2px) 10%);
+}
+#game .charge.charging {
+  transform: translateY(1px);
+  color: var(--hud-white);
+  box-shadow: inset 0 0 0 2px #d7fa66;
+  background: #204844;
+}
+.charging .meter {
+  background: #0d2928;
+  height: 9px;
+}
+.charging .meter::after {
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), #204844 calc(10% - 2px) 10%);
+}
+#game .charge:disabled {
+  opacity: 1;
+  background: #e4fff215;
+  color: #b9d1c9;
+  box-shadow: none;
+}
+.charge:disabled .meter {
+  opacity: 0.22;
+}
+.charge:disabled .meter::after {
+  background: none;
 }
 .keyhint {
   justify-self: end;
-  padding: 4px 8px;
-  border-radius: 20px;
-  font-size: 10px;
+  display: grid;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #0e2929cf, 0 2px 6px #0e2929cf;
 }
+.keyhint span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.keyhint kbd {
+  background: #143735e8;
+  border: var(--hud-outline);
+  box-shadow: 0 1px 2px #07191140;
+  min-width: 28px;
+  text-align: center;
+  border-radius: 5px;
+  font: 680 11px/21px Inter, sans-serif;
+  padding: 0 5px;
+}
+.keyhint kbd:last-child {
+  min-width: 60px;
+  margin-right: 4px;
+}
+.keyhint kbd + kbd:last-child {
+  min-width: 28px;
+}
+#game:not([hidden]) ~ #notice {
+  width: max-content;
+  max-width: min(440px, 85vw);
+  bottom: max(calc(112px + env(safe-area-inset-bottom)), 15vh);
+  color: #fffef2;
+  background: #0e2728ee;
+  border: 1px solid #e6fff434;
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  animation: hint-in 200ms ease-out;
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateX(-8px); }
+}
+@keyframes hint-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+}
+@media (hover: hover) {
+  #game .gameactions button:hover,
+  #game .aimBtn:hover {
+    color: var(--hud-lime);
+    background-color: #c9ffda1c;
+  }
+  #game .charge:not(:disabled, .charging):hover {
+    filter: brightness(1.05);
+  }
+}
+#game .gameactions button:active,
+#game .aimBtn:active {
+  transform: scale(0.94);
+  background-color: #c9ffda29;
+}
+@media (max-width: 850px), (pointer: coarse) {
+  .keyhint {
+    display: none;
+  }
+  .gamebottom {
+    grid-template-columns: 1fr auto;
+  }
+}
+@media (max-width: 850px), (max-height: 520px) {
+  .gameactions button span {
+    display: none;
+  }
+  .gamebar,
+  .gamebottom {
+    gap: 10px;
+  }
+  .gameactions button {
+    min-width: 40px;
+    padding: 0;
+  }
+  .gameactions {
+    gap: 0;
+  }
+  .gamebadge strong,
+  .ballstatus strong {
+    font-size: 22px;
+  }
+  .gamebadge small,
+  .ballstatus small {
+    font-size: 10px;
+  }
+  .holeflag {
+    flex-basis: 48px;
+  }
+  #game .holeflag svg {
+    width: 25px;
+    height: 25px;
+  }
+  .holedetail {
+    padding: 9px 14px 10px 5px;
+  }
+}
+@media (max-width: 620px) {
+  #game {
+    --hud-inset: 10px;
+  }
+  .gameactions {
+    padding: 2px;
+  }
+  .gamebadge {
+    border-radius: 13px;
+  }
+  .holeflag {
+    display: none;
+  }
+  .holedetail {
+    padding: 9px 12px 10px;
+  }
+  .gamebadge strong {
+    font-size: 20px;
+    text-wrap: balance;
+  }
+  .gameactions button {
+    min-width: 38px;
+    height: 40px;
+  }
+  .gamebottom {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 8px;
+  }
+  .ballstatus {
+    display: flex;
+    gap: 10px;
+    justify-self: center;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: 12px;
+  }
+  .ballstatus strong {
+    white-space: nowrap;
+    margin-top: 0;
+    font-size: 16px;
+  }
+  .ballstatus small {
+    font-size: 10px;
+  }
+  .aimBtn {
+    width: clamp(43px, 12vw, 56px);
+  }
+  #game .charge {
+    --meter-width: clamp(130px, 43vw, 215px);
+  }
+  #game:not([hidden]) ~ #notice {
+    bottom: auto;
+    top: max(calc(109px + env(safe-area-inset-top)), 15vh);
+    max-width: calc(100vw - 28px);
+  }
+}
+@media (max-width: 370px) {
+  .gameactions {
+    display: grid;
+    grid-template-columns: repeat(2, 41px);
+  }
+  .gameactions button {
+    height: 37px;
+  }
+}
+@media (max-height: 520px) {
+  #game {
+    --hud-inset: 9px;
+  }
+  .gameactions button {
+    height: 36px;
+  }
+  .gamebadge strong,
+  .ballstatus strong,
+  .charge b {
+    font-size: 19px;
+  }
+  .gamebadge small,
+  .ballstatus small {
+    font-size: 9px;
+  }
+  .ballstatus {
+    padding: 7px 12px;
+  }
+  .holedetail {
+    padding-block: 7px;
+  }
+  .shotcontrols {
+    padding: 3px;
+    border-radius: 17px;
+  }
+  .aimBtn {
+    width: 44px;
+    height: 44px;
+  }
+  #game .charge {
+    --meter-width: 135px;
+    min-height: 46px;
+    gap: 5px;
+    padding: 5px 0 8px;
+    border-radius: 13px;
+  }
+  #game:not([hidden]) ~ #notice {
+    top: max(calc(66px + env(safe-area-inset-top)), 17vh);
+    bottom: auto;
+    font-size: 12px;
+    max-width: min(76vw, 480px);
+    padding: 7px 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gamebadge,
+  #game:not([hidden]) ~ #notice {
+    animation: none;
+  }
+}
+#holeScore {
+  position: absolute;
+  pointer-events: none;
+  top: clamp(100px, 20vh, 225px);
+  left: 50%;
+  isolation: isolate;
+  width: max-content;
+  max-width: 90%;
+  transform: translateX(-50%) rotate(-4deg);
+  padding: 3px 30px 9px;
+  font: italic 800 clamp(36px, 6.5vw, 88px) / 1 var(--display);
+  text-align: center;
+  text-shadow: 0 3px 0 #11352f;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: #faffea;
+  filter: drop-shadow(0 6px 12px #04231f55);
+  animation: celebrate 1.65s both;
+}
+#holeScore::before,
+#holeScore::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, #0b2728, #235953);
+  clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%);
+}
+#holeScore::before {
+  inset: 5px -5px -5px 5px;
+  z-index: -2;
+  background: var(--hud-lime);
+}
+@keyframes celebrate {
+  0% { opacity: 0; transform: translate(-50%, 12px) rotate(2deg) scale(0.65); }
+  14% { opacity: 1; transform: translate(-50%, -2px) rotate(-5deg) scale(1.055); }
+  24%, 84% { opacity: 1; transform: translate(-50%, 0) rotate(-4deg); }
+  100% { opacity: 0; transform: translate(-50%, -12px) rotate(-4deg) scale(0.96); }
+}
+
+body:has(#result:not([hidden])) .topbar,
+#game:has(+ #result:not([hidden])) > :not(canvas) {
+  display: none;
+}
+#result {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+  width: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: radial-gradient(ellipse at top, #0a383460, #061f25ba);
+  backdrop-filter: blur(6px);
+}
+#game:not([hidden]) ~ dialog,
+#result .resultcard {
+  --ink: #fffef2;
+  --line: #ffffff20;
+  --muted: #b6d2c9;
+  background: linear-gradient(145deg, #193e3cfa, #0a2427fc);
+  color: var(--ink);
+  border: 1px solid #e6fff43b;
+  border-radius: 22px;
+  box-shadow: 0 24px 80px #09212554;
+  padding: clamp(18px, 3vw, 30px);
+  animation: score-in 260ms ease-out;
+}
+#game:not([hidden]) ~ dialog::backdrop {
+  background: #051d22a1;
+  backdrop-filter: blur(4px);
+}
+#game:not([hidden]) ~ dialog:has(.scoretable) {
+  width: min(720px, calc(100vw - 24px));
+}
+#game:not([hidden]) ~ dialog .dialogtop h2,
+#winner {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  font: italic 800 clamp(30px, 4vw, 40px) / 1 var(--display);
+}
+#game:not([hidden]) ~ dialog :is(.secondary, .close, .skinbtn) {
+  background: #ffffff0f;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+#game:not([hidden]) ~ dialog .close {
+  width: 38px;
+  height: 38px;
+}
+#game:not([hidden]) ~ dialog #dialogBody > button {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 9px;
+  padding: 13px;
+  font-size: 15px;
+}
+#game:not([hidden]) ~ dialog .skinbtn[aria-pressed='true'] {
+  border-color: var(--lime);
+  background: #d7fa6617;
+}
+#game:not([hidden]) ~ dialog button:hover {
+  background: #d7fa6624;
+}
+#game:not([hidden]) ~ dialog #dialogBody > p {
+  margin: 16px 0 0;
+  border-left: 3px solid var(--lime);
+  padding-left: 14px;
+}
+#game:not([hidden]) ~ dialog .instruction {
+  padding-left: 17px;
+}
+#game:not([hidden]) ~ dialog .instruction li::marker {
+  font-weight: 800;
+  color: var(--lime);
+}
+#result .resultcard {
+  width: min(730px, 100%);
+  min-width: 0;
+  margin: auto;
+  text-align: center;
+}
+.resultflag svg {
+  display: block;
+  width: clamp(54px, 10vh, 86px);
+  margin: 0 auto 4px;
+  color: var(--lime);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#winner {
+  font-size: clamp(38px, 6.5vw, 68px);
+  overflow-wrap: anywhere;
+}
+#resultCourse {
+  margin: 6px 0 22px;
+  font-size: 14px;
+  color: var(--muted);
+}
+#result .primary {
+  width: auto;
+  margin-top: 18px;
+  padding-inline: 24px;
+}
+:is(#result, #dialog) .score-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #9ebfae #12312f;
+}
+:is(#result, #dialog) .scoretable {
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 0;
+  min-width: max-content;
+  font-variant-numeric: tabular-nums;
+}
+:is(#result, #dialog) .scoretable :is(th, td) {
+  padding: 10px 8px;
+  min-width: 32px;
+}
+:is(#result, #dialog) .scoretable :is(th, td):is(:first-child, :last-child) {
+  position: sticky;
+  background: #143633;
+}
+:is(#result, #dialog) .scoretable :is(th, td):last-child {
+  right: 0;
+  box-shadow: -2px 0 0 #ffffff0f;
+}
+:is(#result, #dialog) .scoretable :is(th, td):first-child {
+  left: 0;
+  max-width: min(152px, 35vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(#result, #dialog) .scoretable [data-mine='true'] td {
+  background-color: #264b3e;
+  color: var(--lime);
+}
+:is(#result, #dialog) .scoretable td:last-child {
+  font-weight: 800;
+}
+@keyframes score-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+}
+@media (max-height: 520px) {
+  #holeScore {
+    top: 24vh;
+    font-size: 34px;
+  }
+  .resultflag svg {
+    display: none;
+  }
+  #result .resultcard {
+    padding-block: 14px;
+  }
+  #winner {
+    font-size: 32px;
+  }
+  #resultCourse {
+    margin: 3px 0 8px;
+  }
+  :is(#result, #dialog) .scoretable :is(th, td) {
+    padding-block: 4px;
+  }
+  #result .primary {
+    margin-top: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #holeScore,
+  #result .resultcard,
+  #game:not([hidden]) ~ dialog {
+    animation: none;
+  }
+}
+
 @media (min-width: 1500px) {
   .wrap {
     padding-top: 45px;
@@ -854,12 +1475,6 @@ dialog::backdrop {
   }
   .brand {
     font-size: 30px;
-  }
-  .gamebottom {
-    grid-template-columns: 1fr auto;
-  }
-  .keyhint {
-    display: none;
   }
 }
 @media (max-width: 620px) {
@@ -934,48 +1549,8 @@ dialog::backdrop {
   .sectiontitle h2 {
     font-size: 22px;
   }
-  .gameactions button {
-    padding: 7px;
-    font-size: 11px;
-  }
-  .gamebar,
-  .gamebottom {
-    left: 8px;
-    right: 8px;
-  }
-  .gamebadge {
-    padding: 7px;
-  }
-  .gamebadge strong,
-  .ballstatus strong {
-    font-size: 15px;
-  }
-  .gamebottom {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    gap: 6px;
-  }
-  .ballstatus {
-    justify-self: center;
-    padding: 3px 9px;
-    border-radius: 14px;
-  }
-  .ballstatus small,
-  .ballstatus strong {
-    display: inline;
-    font-size: 11px;
-  }
-  .ballstatus strong {
-    margin-left: 7px;
-  }
-  .keyhint {
-    display: none;
-  }
   .roomhero {
     min-height: 200px;
-  }
-  .resultcard {
-    padding: 23px 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

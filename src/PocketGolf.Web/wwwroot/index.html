@@ -137,30 +137,76 @@
         id="gameCanvas"
         aria-label="3D-Minigolfbahn. Mit Pfeiltasten zielen, Leertaste zum Aufladen halten und loslassen."
       ></canvas>
+      <div id="holeScore" role="status" hidden></div>
       <div class="gamebar">
-        <div class="gamebadge"><small id="holeNo"></small><strong id="holeName"></strong></div>
-        <div class="gameactions">
-          <button id="cam" aria-label="Kameraansicht wechseln">Übersicht</button
-          ><button id="scores">Spielstand</button
-          ><button id="gameMenu" aria-label="Spielmenü öffnen">•••</button>
+        <div class="gamebadge">
+          <div class="holeflag" aria-hidden="true">
+            <svg viewBox="0 0 32 32">
+              <ellipse cx="14" cy="25" rx="11" ry="3" />
+              <path d="M14 24V3l13 5-13 6" />
+              <path fill="currentColor" d="M14 3l13 5-13 6z" />
+            </svg>
+          </div>
+          <div class="holedetail"><small id="holeNo"></small><strong id="holeName"></strong></div>
+        </div>
+        <div class="gameactions" role="group" aria-label="Spieloptionen">
+          <button type="button" id="cam" aria-label="Kameraansicht wechseln" aria-pressed="false" title="Kameraansicht wechseln">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 5.5 9 3l6 2.5L21 3v15.5L15 21l-6-2.5L3 21zM9 3v15.5m6-13V21" />
+            </svg>
+            <span id="camText">Übersicht</span>
+          </button>
+          <button type="button" id="scores" aria-label="Spielstand" title="Spielstand">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 9h18M3 14.5h18M9 9v11m6-11v11" />
+            </svg>
+            <span>Spielstand</span>
+          </button>
+          <button type="button" id="sound" aria-label="Spielton" aria-pressed="true" title="Spielton">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 9h4l5-4v14l-5-4H3z" />
+              <path class="soundon" d="M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" />
+              <path class="soundoff" d="m16 9 5 6m0-6-5 6" />
+            </svg>
+          </button>
+          <button type="button" id="gameMenu" aria-label="Spielmenü öffnen" title="Spielmenü">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
         </div>
       </div>
       <div class="gamebottom">
-        <div class="ballstatus"><small id="turnState"></small><strong id="strokes"></strong></div>
-        <div class="shotcontrols">
-          <button id="left" class="aimBtn" aria-label="Nach links zielen">‹</button
-          ><button id="shoot" type="button" class="charge">
-            <i id="powerBar"></i><b id="shootText">Schlag aufladen</b></button
-          ><button id="right" class="aimBtn" aria-label="Nach rechts zielen">›</button>
+        <div class="ballstatus">
+          <small id="turnState"></small>
+          <strong id="strokes"></strong>
         </div>
-        <span class="keyhint">← → Zielen · Leertaste halten</span>
+        <div class="shotcontrols">
+          <button id="left" type="button" class="aimBtn" aria-label="Nach links zielen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+          </button>
+          <button id="shoot" type="button" class="charge" aria-label="Schlag aufladen">
+            <b id="shootText">Schlag aufladen</b>
+            <span class="meter" aria-hidden="true"><i id="powerBar"></i></span>
+          </button>
+          <button id="right" type="button" class="aimBtn" aria-label="Nach rechts zielen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+          </button>
+        </div>
+        <div class="keyhint" aria-hidden="true">
+          <span><kbd>←</kbd><kbd>→</kbd> Zielen</span>
+          <span><kbd>Leertaste</kbd> Halten</span>
+        </div>
       </div>
     </section>
-    <main class="wrap" id="result" hidden>
-      <div class="pagetitle"><h1>Ergebnis</h1></div>
+    <main class="wrap" id="result" hidden aria-labelledby="winner">
       <section class="resultcard card">
-        <div class="resultflag" aria-hidden="true">⚑</div>
-        <h2 id="winner"></h2>
+        <div class="resultflag" aria-hidden="true">
+          <svg viewBox="0 0 56 56">
+            <path d="M15 10H7c0 12 4 17 11 18m23-18h8c0 12-4 17-11 18M28 34v9m-11 4h22" />
+            <path d="M15 7h26c0 18-4 27-13 27S15 25 15 7Z" fill="currentColor" />
+            <path d="m28 11 2.4 5 5.6.7-4.1 3.9 1 5.5-4.9-2.6-4.9 2.6 1-5.5-4.1-3.9 5.6-.7Z" fill="#163a37" stroke="none" />
+          </svg>
+        </div>
+        <h1 id="winner"></h1>
         <p id="resultCourse"></p>
         <div id="finalScores"></div>
         <button class="primary" data-leave>Zurück ins Clubhaus <span>↗</span></button>

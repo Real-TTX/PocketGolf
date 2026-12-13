@@ -148,12 +148,32 @@ function pegModel(p, parent) {
   switch (skin) {
     case 'buoy':
     case 'greenBuoy': {
-      const c = skin === 'buoy' ? '#bd4c49' : '#388461';
-      drum(0.77, 1, 0.46, 0.23, c);
-      drum(0.46, 0.79, 0.77, 0.83, c);
-      drum(0.58, 0.65, 0.18, 0.83, cream);
-      drum(0.18, 0.22, 0.38, 1.35, iron);
-      orb(0.17, 1.58, gold);
+      const c = skin === 'buoy' ? '#e34837' : '#129973';
+      drum(0.99, 1, 0.155, 0.078, iron);
+      drum(0.87, 1, 0.18, 0.23, c);
+      drum(0.8, 0.87, 0.13, 0.38, cream);
+      drum(0.47, 0.8, 0.52, 0.7, c);
+      drum(0.46, 0.51, 0.1, 0.97, cream);
+      drum(0.48, 0.46, 0.085, 1.055, c);
+      drum(0.12, 0.21, 0.23, 1.2, iron);
+      const lantern = drum(0.155, 0.155, 0.18, 1.377, '#ffc752', 12);
+      lantern.material.emissive.set('#ff8c21');
+      lantern.material.emissiveIntensity = 0.9;
+      drum(0.145, 0.195, 0.065, 1.49, iron);
+      for (const sign of [-1, 1]) box(0.04, 0.42, 0.043, sign * r * 0.32, 1.254, 0, iron);
+      const rail = mesh(new T.TorusGeometry(0.32 * r, 0.023, 6, 16), iron, 0, 1.44, 0);
+      rail.rotation.x = Math.PI / 2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const eye = mesh(
+          new T.SphereGeometry(0.036, 6, 5),
+          '#d0ca99',
+          Math.sin(a) * r * 0.975,
+          0.18,
+          Math.cos(a) * r * 0.975,
+        );
+        eye.scale.y = 0.74;
+      }
       break;
     }
     case 'bollard':

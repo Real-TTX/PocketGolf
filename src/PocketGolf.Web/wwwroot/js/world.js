@@ -1,3 +1,5 @@
+import { outskirts } from './outskirts.js';
+import { finishFairway } from './fairway.js';
 import { trickActors } from './tricks.js';
 import { shortcutActor } from './shortcuts.js';
 import { finaleActor } from './finale.js';
@@ -10,8 +12,7 @@ export const looks = {
     label: 'Piratenhafen',
     sky: '#80cada',
     land: '#46a9ae',
-    grass: '#58b49a',
-    stripe: '#69c1a8',
+    grass: '#3a9d77',
     rail: '#f7cc85',
     edge: '#8d6050',
     accent: '#fa7056',
@@ -20,8 +21,7 @@ export const looks = {
     label: 'Raumfahrt',
     sky: '#242445',
     land: '#696780',
-    grass: '#63869b',
-    stripe: '#7497a6',
+    grass: '#457998',
     rail: '#b9dde5',
     edge: '#475875',
     accent: '#ffa967',
@@ -30,8 +30,7 @@ export const looks = {
     label: 'Wüste',
     sky: '#f6c2a3',
     land: '#ddad71',
-    grass: '#81b497',
-    stripe: '#91bfa0',
+    grass: '#69a37c',
     rail: '#f9ce87',
     edge: '#ab7761',
     accent: '#eb6651',
@@ -40,8 +39,7 @@ export const looks = {
     label: 'Low Poly',
     sky: '#b5e5e3',
     land: '#70b88c',
-    grass: '#67bd7a',
-    stripe: '#74c782',
+    grass: '#46a463',
     rail: '#ffe6ad',
     edge: '#aa7358',
     accent: '#e56542',
@@ -50,8 +48,7 @@ export const looks = {
     label: 'Comic',
     sky: '#83d7ed',
     land: '#7fc86b',
-    grass: '#a3cf56',
-    stripe: '#acd75b',
+    grass: '#83b951',
     rail: '#f9c86b',
     edge: '#e88e65',
     accent: '#f55586',
@@ -60,8 +57,7 @@ export const looks = {
     label: 'Mittelalter',
     sky: '#dbd6bc',
     land: '#94aa75',
-    grass: '#88b75b',
-    stripe: '#91bd63',
+    grass: '#699e4f',
     rail: '#e4ceb0',
     edge: '#897e7d',
     accent: '#a03e48',
@@ -70,8 +66,7 @@ export const looks = {
     label: 'Grusel',
     sky: '#68648c',
     land: '#595877',
-    grass: '#687e75',
-    stripe: '#70867a',
+    grass: '#43766c',
     rail: '#b699a8',
     edge: '#665567',
     accent: '#fbaa4d',
@@ -80,8 +75,7 @@ export const looks = {
     label: 'Riesenwelt',
     sky: '#f8ddb7',
     land: '#dfa777',
-    grass: '#69ab98',
-    stripe: '#76b4a1',
+    grass: '#40987c',
     rail: '#f2d594',
     edge: '#a96640',
     accent: '#e84e50',
@@ -216,6 +210,7 @@ function scenery(g, theme, h) {
     p = looks[theme] || looks.alpine;
   block(g, p.land, 0, -1.7, 0, 210, 1.5, 210);
   g = group(g, 0, -0.93, 0);
+  outskirts(g, theme, h, { block, shape, group, rock, peak, tube, taper, sample, pine, deadTree });
   landmarks(g, theme, h, { block, shape, group, rock, round, peak, taper, ball, ring, pyramid });
   if (theme === 'alpine') {
     for (let i = 0; i < 8; i++) mountain(g, -41 + i * 10, -l - 14 - (i % 3) * 3, 1.4 + (i % 3) * 0.51);
@@ -308,38 +303,55 @@ function scenery(g, theme, h) {
   }
 }
 
-// Bake fixed scenery into one colored mesh. The live game only moves balls and the aim indicator.
-function batch(root) {
+// Bake scenery in one indexed mesh. Preserve shared vertices within a model
+// without merging vertices across material boundaries or hard edges.
+function batch(root, terrain = false) {
   root.updateMatrixWorld(true);
-  const pos = [],
-    norm = [],
-    col = [],
-    v = new T.Vector3(),
+  let vertices = 0,
+    indices = 0;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const count = o.geometry.attributes.position.count;
+    vertices += count;
+    indices += o.geometry.index?.count ?? count;
+  });
+  const geo = new T.BufferGeometry();
+  const attribute = (name) => {
+    const attr = new T.BufferAttribute(new Float32Array(vertices * 3), 3);
+    geo.setAttribute(name, attr);
+    return attr;
+  };
+  const pos = attribute('position'),
+    norm = attribute('normal'),
+    col = attribute('color');
+  const surfaces = terrain ? attribute('surface') : null;
+  const index = vertices < 65535 ? new Uint16Array(indices) : new Uint32Array(indices);
+  geo.setIndex(new T.BufferAttribute(index, 1));
+  const v = new T.Vector3(),
     n = new T.Vector3(),
     normalMatrix = new T.Matrix3();
+  let base = 0,
+    offset = 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
     const a = o.geometry.attributes,
-      ix = o.geometry.index,
-      count = ix ? ix.count : a.position.count;
-    normalMatrix.getNormalMatrix(o.matrixWorld);
+      ix = o.geometry.index;
+    const count = a.position.count;
     const color = o.material.color;
+    normalMatrix.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < count; i++) {
-      const j = ix ? ix.getX(i) : i;
-      v.fromBufferAttribute(a.position, j).applyMatrix4(o.matrixWorld);
-      n.fromBufferAttribute(a.normal, j).applyMatrix3(normalMatrix).normalize();
-      pos.push(v.x, v.y, v.z);
-      norm.push(n.x, n.y, n.z);
-      col.push(color.r, color.g, color.b);
+      const j = base + i;
+      v.fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld);
+      n.fromBufferAttribute(a.normal, i).applyMatrix3(normalMatrix).normalize();
+      pos.setXYZ(j, v.x, v.y, v.z);
+      norm.setXYZ(j, n.x, n.y, n.z);
+      col.setXYZ(j, color.r, color.g, color.b);
+      if (surfaces && a.surface) surfaces.setXYZ(j, a.surface.getX(i), a.surface.getY(i), a.surface.getZ(i));
     }
+    const size = ix?.count ?? count;
+    for (let i = 0; i < size; i++) index[offset++] = base + (ix ? ix.getX(i) : i);
+    base += count;
   });
-  const geo = new T.BufferGeometry();
-  for (const [attr, data] of [
-    ['position', pos],
-    ['normal', norm],
-    ['color', col],
-  ])
-    geo.setAttribute(attr, new T.Float32BufferAttribute(data, 3));
   geo.computeBoundingSphere();
   const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }));
   mesh.castShadow = true;
@@ -380,13 +392,13 @@ function courseObstacle(g, theme, o) {
       }
     } else if (theme === 'comic') {
       body('#e75e39', height / 2, height);
-      body('#fff1b7', height * 0.26, height * 0.14);
-      body('#fff1b7', height * 0.69, height * 0.14);
-      body('#e85f38', height - 0.04, 0.08);
+      body('#fff1b7', height * 0.26, height * 0.14, radius + 0.014);
+      body('#fff1b7', height * 0.69, height * 0.14, radius + 0.014);
+      body('#e85f38', height - 0.03, 0.08, radius + 0.019);
       body('#775070', height + 0.002, 0.025, radius * 0.44);
     } else if (theme === 'castle') {
       body('#7a7585', height / 2, height);
-      for (const f of [0.15, 0.54, 0.87]) body('#a29aa5', height * f, 0.1);
+      for (const f of [0.15, 0.54, 0.87]) body('#a29aa5', height * f, 0.1, radius + 0.022);
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4;
         block(
@@ -403,7 +415,7 @@ function courseObstacle(g, theme, o) {
       }
     } else if (theme === 'harbor') {
       body('#ae7449', height / 2, height);
-      for (const f of [0.14, 0.78]) body('#50585a', height * f, height * 0.13);
+      for (const f of [0.14, 0.78]) body('#50585a', height * f, height * 0.13, radius + 0.024);
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4;
         block(
@@ -420,7 +432,7 @@ function courseObstacle(g, theme, o) {
       body('#d7a564', height + 0.012, 0.025, 0.92 * radius);
     } else if (theme === 'lunar') {
       body('#536784', height / 2, height);
-      body('#abcbd0', height * 0.83, height * 0.25);
+      body('#abcbd0', height * 0.83, height * 0.25, radius + 0.015);
       body('#72ead5', height + 0.015, 0.03, radius * 0.7);
       for (let i = 0; i < 6; i++) {
         let a = (i * Math.PI) / 3;
@@ -438,16 +450,16 @@ function courseObstacle(g, theme, o) {
       }
     } else if (theme === 'oasis') {
       body('#d09c64', height / 2, height);
-      for (const f of [0.15, 0.52, 0.9]) body('#f0c68e', height * f, height * 0.12);
+      for (const f of [0.15, 0.52, 0.9]) body('#f0c68e', height * f, height * 0.12, radius + 0.016);
       body('#75a9a0', height + 0.01, 0.03, radius * 0.63);
     } else if (theme === 'spooky') {
       body('#4f4a61', height / 2, height);
-      body('#726c82', height * 0.83, height * 0.2);
+      body('#726c82', height * 0.83, height * 0.2, radius + 0.02);
       body('#43505e', height + 0.02, 0.05, radius * 0.74);
       shape(g, rock, '#98edcc', x, height + 0.31, z, radius * 0.35, 0.49, radius * 0.35, 0.8);
     } else {
       body('#896448', height / 2, height);
-      body('#c39865', height - 0.025, 0.05);
+      body('#c39865', height - 0.012, 0.05, radius + 0.018);
       // Concentric rings on a cut log.
       for (const [f, color] of [
         [0.72, '#af8756'],
@@ -547,9 +559,7 @@ function courseObstacle(g, theme, o) {
 
 export function courseMesh(theme, h) {
   const g = new T.Group(),
-    p = looks[theme] || looks.alpine,
-    w = h.width,
-    l = h.length;
+    p = looks[theme] || looks.alpine;
   scenery(g, theme, h);
   ribbon(g, h, p, { block, shape, round });
   for (const obstacle of h.obstacles)
@@ -621,26 +631,64 @@ export function courseMesh(theme, h) {
     for (let i = 1; i < faces.length; i += 3) faces[i] += sample(h.track, r.z + faces[i + 1]).y;
     geo.setAttribute('position', new T.Float32BufferAttribute(faces, 3));
     geo.computeVertexNormals();
-    shape(g, geo, p.rail, r.x, 0.01, r.z, 1, 1, 1);
-    for (let i = 1; i <= 3; i++) {
-      const t = i / 4,
-        bar = block(
-          g,
-          p.edge,
-          r.x,
-          sample(h.track, r.z + f - t * r.depth).y + t * u + 0.031,
-          r.z + f - t * r.depth,
-          r.width * 0.84,
-          0.03,
-          0.13,
-        );
-      bar.rotation.x = Math.atan2(u, r.depth);
+    const spatula = theme === 'kitchen';
+    shape(g, geo, spatula ? '#919faa' : p.edge, r.x, 0.01, r.z, 1, 1, 1);
+    const start = sample(h.track, r.z + f).y,
+      rise = sample(h.track, r.z - f).y + u - start;
+    const plate = group(g, r.x, start + rise / 2 + 0.033, r.z);
+    plate.rotation.x = Math.atan2(rise, r.depth);
+    const length = Math.hypot(rise, r.depth);
+    block(plate, spatula ? '#d9e3df' : p.rail, 0, 0, 0, r.width, 0.044, length);
+    for (const side of [-1, 1]) {
+      block(plate, spatula ? '#8a9ca3' : p.edge, side * r.width * 0.47, 0.025, 0, 0.09, 0.024, length);
+      for (const sign of [-1, 1])
+        shape(plate, tube, '#514c4c', side * r.width * 0.43, 0.034, sign * length * 0.44, 0.054, 0.03, 0.054);
+    }
+    if (spatula) {
+      for (let i = -2; i <= 2; i++) {
+        const slot = group(plate, i * r.width * 0.143, 0.026, 0);
+        const inset = '#657887';
+        block(slot, inset, 0, 0, 0, 0.183, 0.015, length * 0.58);
+        for (const sign of [-1, 1]) shape(slot, tube, inset, 0, 0, sign * length * 0.29, 0.092, 0.015, 0.092);
+      }
+    } else {
+      for (let i = -1; i <= 1; i++)
+        for (const side of [-1, 1]) {
+          const stripe = block(
+            plate,
+            p.edge,
+            side * r.width * 0.15,
+            0.039,
+            i * length * 0.225,
+            r.width * 0.35,
+            0.021,
+            0.12,
+          );
+          stripe.rotation.y = -side * 0.44;
+        }
     }
   }
   const { x, z } = h.cup;
   const green = group(g, 0, sample(h.track, z).y, 0);
-  shape(green, round, '#e5e2bd', x, 0.023, z, h.cupRadius + 0.08, 0.025, h.cupRadius + 0.08);
-  shape(green, round, '#253f41', x, 0.044, z, h.cupRadius, 0.023, h.cupRadius);
+  const rim = shape(
+    green,
+    new T.TorusGeometry(h.cupRadius + 0.01, 0.053, 7, 40),
+    '#fff0c5',
+    x,
+    0.04,
+    z,
+    1,
+    1,
+    1,
+  );
+  rim.rotation.x = Math.PI / 2;
+  for (const [radius, height, color] of [
+    [1, 0.034, '#5f7363'],
+    [0.93, 0.041, '#283f3a'],
+    [0.84, 0.045, '#112725'],
+  ])
+    shape(green, round, color, x, height, z, h.cupRadius * radius, 0.019, h.cupRadius * radius);
+  shape(green, ball, '#e3a652', x, 3.55, z, 0.11, 0.11, 0.11);
   shape(green, tube, '#faedcd', x, 1.75, z, 0.055, 3.5, 0.055);
   for (let i = 0; i < 3; i++) shape(green, tube, '#c65f4c', x, 0.7 + i * 0.83, z, 0.057, 0.36, 0.057);
   for (const dx of [-0.65, 0.65])
@@ -655,27 +703,49 @@ export function courseMesh(theme, h) {
       0.035,
       0.1,
     );
-  const mesh = batch(g);
-  // Stable world-space turf fibres and sand mottling survive batching and mip out at distance.
-  mesh.material.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying vec3 landPos;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlandPos=position;');
-    shader.fragmentShader =
-      'varying vec3 landPos;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-      float texel=fract(sin(dot(floor(landPos.xz*28.),vec2(17.91,63.72)))*3584.77);
-      float fibre=(texel-.5)*.11/(1.+35.*length(fwidth(landPos.xz)));
-      diffuseColor.rgb*=1.+fibre+.018*sin(landPos.z*6.+sin(landPos.x*3.));`,
-      );
-  };
+  const mesh = batch(g, true);
+  finishFairway(mesh.material, h);
   const shared = [box, ball, rock, tube, round, taper, peak, ring, pyramid];
   g.traverse((o) => {
     if (o.isMesh && !shared.includes(o.geometry)) o.geometry.dispose();
   });
   return mesh;
+}
+
+function pennant(color) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#ffefd2';
+  ctx.fillRect(0, 0, 14, c.height);
+  ctx.fillRect(22, 0, 4, c.height);
+  ctx.fillRect(36, 9, 220, 3);
+  ctx.fillRect(36, 116, 220, 3);
+  ctx.beginPath();
+  ctx.moveTo(81, 84);
+  ctx.lineTo(120, 31);
+  ctx.lineTo(159, 84);
+  ctx.lineTo(150, 84);
+  ctx.lineTo(120, 45);
+  ctx.lineTo(90, 84);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(120, 78, 12, 0, Math.PI * 2);
+  ctx.fill();
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  const cloth = new T.PlaneGeometry(1.59, 0.78, 18, 6);
+  const position = cloth.attributes.position;
+  for (let i = 0; i < position.count; i++) {
+    const u = cloth.attributes.uv.getX(i),
+      v = cloth.attributes.uv.getY(i);
+    position.setX(i, 1.59 * u - 0.235 * u * (1 - Math.abs(2 * v - 1)));
+    position.setY(i, (v - 1) * 0.78);
+  }
+  return new T.Mesh(cloth, new T.MeshStandardMaterial({ map, side: T.DoubleSide, roughness: 0.82 }));
 }
 
 export function animatedWorld(theme, h) {
@@ -692,12 +762,8 @@ export function animatedWorld(theme, h) {
   const animateFinale = finaleActor(root, h);
   const animateTricks = trickActors(root, h, theme);
   const moveHazard = movingKit(root, h, looks[theme], theme);
-  const flagGeo = new T.PlaneGeometry(1.55, 0.65, 9, 3);
-  flagGeo.translate(0.775, -0.325, 0);
-  const flag = new T.Mesh(
-    flagGeo,
-    new T.MeshStandardMaterial({ color: looks[theme].accent, side: T.DoubleSide }),
-  );
+  const flag = pennant(looks[theme].accent);
+  const flagGeo = flag.geometry;
   flag.position.set(h.cup.x, sample(h.track, h.cup.z).y + 3.48, h.cup.z);
   root.add(flag);
   const dark = '#364c50',
@@ -710,10 +776,16 @@ export function animatedWorld(theme, h) {
         vertexShader:
           'varying vec2 sea;void main(){sea=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader: `varying vec2 sea;uniform float time;void main(){
-        float s=sin(sea.y*2.7+time*1.35+sin(sea.x*.67+time*.4)*1.5);
-        float crest=smoothstep(.86,1.,s)*smoothstep(.4,.99,sin(sea.x*1.3+sea.y*.38+time*.4));
-        float swell=sin(sea.x*.19+sea.y*.42+time*.48)*.5+.5;
-        gl_FragColor=vec4(mix(vec3(.09,.43,.45),vec3(.18,.61,.58),swell)+crest*vec3(.22,.19,.15),1.);
+        vec2 p = sea + .21 * vec2(sin(sea.y*1.3+time*.68),sin(sea.x*.49-time*.75));
+        float swell=.5+.5*sin(p.x*.24+p.y*.47+time*.42)*cos(p.y*.38+time*.23);
+        float wave=sin(p.y*2.8+time*1.23+sin(p.x*.75+time*.34)*1.21);
+        float ripple = sin(p.y*8.15+sin(p.x*2.52-time*.53)*1.08+time*1.8);
+        float glint=smoothstep(.63,.95,wave)*smoothstep(.58,1.,ripple);
+        float distanceFade=smoothstep(8.,50.,length(sea));
+        vec3 lagoon=mix(vec3(.035,.34,.36),vec3(.12,.56,.52),swell);
+        vec3 water=mix(lagoon,vec3(.046,.28,.36),distanceFade);
+        water+=vec3(.39,.42,.34)*glint*(1.-distanceFade);
+        gl_FragColor=vec4(water,1.);
         #include <colorspace_fragment>
       }`,
       }),
@@ -801,9 +873,13 @@ export function animatedWorld(theme, h) {
       const a = flagGeo.attributes.position;
       for (let i = 0; i < a.count; i++) {
         const x = a.getX(i);
-        a.setZ(i, x * 0.16 * Math.sin(x * 4.5 - t * 4.3 + a.getY(i)));
+        const v = flagGeo.attributes.uv.getY(i);
+        const wave = x * 4.25 - t * 3.25 + 0.6 * v;
+        a.setY(i, (v - 1) * 0.78 + x * (0.035 * Math.sin(wave + 0.9) - 0.035));
+        a.setZ(i, x * (0.147 * Math.sin(wave) + 0.038 * Math.sin(2.42 * wave)));
       }
       a.needsUpdate = true;
+      flagGeo.computeVertexNormals();
       actors.forEach((fn) => fn(t));
     },
     dispose() {
