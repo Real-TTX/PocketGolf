@@ -2,7 +2,7 @@ import * as T from '../lib/three/three.module.js';
 import { hazardPose, sample } from './track.js';
 
 const finishes = {
-  tide: ['#f68c61', '#493357'],
+  kraken: ['#f68c61', '#493357'],
   avalanche: ['#a7f3ff', '#335882'],
   orbit: ['#81ffde', '#59517c'],
   bumper: ['#f74a72', '#ffdd71'],
@@ -55,10 +55,7 @@ export function finaleActor(root, h) {
     stud.rotation.y = Math.PI / 2 - a;
   }
   switch (f.kind) {
-    case 'tide': {
-      // The kraken leans over the rail, and its arms indicate the incoming surge.
-      const side = Math.sign(f.x);
-      pivot.position.x = side * 5.7;
+    case 'kraken': {
       sphere(dark, 0, 1.9, 0, 1.55, 1.85, 1.35, pivot);
       for (const sign of [-1, 1]) {
         sphere('#fff1d1', sign * 0.54, 2.1, 1.13, 0.37, 0.45, 0.25, pivot);

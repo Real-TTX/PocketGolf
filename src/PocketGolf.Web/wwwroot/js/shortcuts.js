@@ -1,3 +1,4 @@
+import { seventhActor, paintSeventh } from './seventh.js';
 import * as T from '../lib/three/three.module.js';
 import { sample } from './track.js';
 
@@ -5,8 +6,7 @@ export function bridgeAngle(r, t) {
   const a = Math.max(0, Math.min(1, 2 * Math.sin(t * r.rate) - 0.25));
   return 1.05 * a * a * (3 - 2 * a);
 }
-const pipeX = (r, u) =>
-  r.x + r.bend * Math.sin(Math.PI * u * (r.variant === 2 ? 2 : 1)) + (r.variant === 3 ? r.bend * 0.6 * u : 0);
+const pipeX = (r, u) => r.x + r.bend * Math.sin(Math.PI * u);
 const mix = (a, b, t) => a + (b - a) * t;
 const shipHalf = (r, u) => r.width * 0.5 * (1 - 0.76 * Math.max(0, Math.min(1, (u - 0.68) / 0.32)));
 
@@ -58,8 +58,13 @@ export function shortcutActor(root, h, batch) {
     return mesh(geo, color);
   }
   const yAt = (z) => sample(h.track, z).y;
-  const p = (u, x, y) => [r.x + x, y, mix(r.nearZ, r.farZ, u)];
-  if (r.kind === 'ship') {
+  if (r.variant === 2) return seventhActor(h, r, { rig, box, beam, hoop, mesh, face, bake });
+  const p = (u, x, y) => {
+    const z = mix(r.nearZ, r.farZ, u);
+    const rise = r.kind === 'bow' && y > 0.3 ? 1.8 * Math.max(0, Math.min(1, (r.farZ + 3.4 - z) / 3.4)) : 0;
+    return [r.x + x, y + rise, z];
+  };
+  if (r.kind === 'ship' || r.kind === 'bow') {
     const timber = '#925735',
       varnish = '#d4a36a',
       navy = '#244657',
@@ -116,7 +121,7 @@ export function shortcutActor(root, h, batch) {
       face(navy, p(u, -w, r.y - 0.02), p(u, w, r.y - 0.02), p(u, w * 0.52, 0.24), p(u, -w * 0.52, 0.24));
     }
     const mastX = r.x + r.width * 0.5,
-      mastZ = mid;
+      mastZ = r.kind === 'bow' ? r.nearZ - 0.5 : mid;
     beam(timber, [mastX, r.y, mastZ], [mastX, r.y + 5.9, mastZ], 0.18);
     beam(timber, [r.x - r.width * 0.57, r.y + 5.3, mastZ], [mastX + 0.35, r.y + 5.3, mastZ], 0.15);
     for (let i = 0; i < 5; i++) {
@@ -130,28 +135,14 @@ export function shortcutActor(root, h, batch) {
         [a, r.y + 2.55, mastZ + 0.46],
       );
     }
-    if (r.variant >= 2) {
-      const bowZ = mix(r.nearZ, r.farZ, 0.81);
-      beam(timber, [mastX, r.y + 4.9, mastZ], [r.x, r.y + 0.24, bowZ], 0.065);
-      face(
-        '#f4dec0',
-        [mastX, r.y + 4.6, mastZ - 0.2],
-        [r.x, r.y + 0.9, bowZ],
-        [r.x + 0.2, r.y + 2, bowZ + 0.7],
-        [mastX, r.y + 3, mastZ - 0.2],
-      );
-    }
-    if (r.variant === 3) {
-      const sternZ = mix(r.nearZ, r.farZ, 0.23),
-        x = r.x - r.width * 0.51;
-      beam(timber, [x, r.y, sternZ], [x, r.y + 4.5, sternZ], 0.15);
-      face(
-        '#a54840',
-        [x, r.y + 4.35, sternZ],
-        [x + r.width * 0.76, r.y + 4.35, sternZ],
-        [x + r.width * 0.72, r.y + 2.6, sternZ + 0.24],
-        [x, r.y + 2.6, sternZ + 0.24],
-      );
+    if (r.kind === 'bow') {
+      for (const u of [0.8, 0.88, 0.96]) {
+        const left = p(u, -0.28, r.y + 0.035),
+          right = p(u, 0.28, r.y + 0.035),
+          tip = p(u + 0.035, 0, r.y + 0.035);
+        beam(ivory, left, tip, 0.095);
+        beam(ivory, right, tip, 0.095);
+      }
     }
     bake(rig);
     return;
@@ -340,9 +331,11 @@ export function shortcutActor(root, h, batch) {
 }
 
 export function paintShortcut(ctx, r, time) {
+  if (r.variant === 2) return paintSeventh(ctx, r, time);
   ctx.save();
   const colors = {
     ship: '#9e704d',
+    bow: '#bb8352',
     drain: '#75a79c',
     drawbridge: '#ae8059',
     ski: '#c5eafb',
@@ -354,7 +347,7 @@ export function paintShortcut(ctx, r, time) {
   ctx.strokeStyle = colors[r.kind];
   ctx.fillStyle = colors[r.kind];
   ctx.lineWidth = 0.25;
-  if (r.kind === 'ship') {
+  if (r.kind === 'ship' || r.kind === 'bow') {
     ctx.beginPath();
     for (const [i, side] of [
       [0, -1],

@@ -190,7 +190,7 @@ public sealed class GameRoom
             var row = i / columns;
             _players[i].Position = new Vector2(Hole.Tee.X + (column - (columns - 1) * .5f) * .95f,
                 Hole.Tee.Z + row * .95f);
-            _players[i].Height = Track.Floor(Hole, _players[i].Position.Y);
+            _players[i].Height = Hole.Shortcut is { Kind: "bow" } bow ? ShortcutPhysics.Surface(bow, _players[i].Position, 0) ?? 0 : Track.Floor(Hole, _players[i].Position.Y);
         }
     }
 

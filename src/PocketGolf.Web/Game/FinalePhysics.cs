@@ -7,9 +7,9 @@ internal static class FinalePhysics
     internal static Mechanism ClockGate(Finale f) => new("gate", f.X, f.Z, f.Radius, 1.85f);
 
     // Impulses trigger at the rim, once per crossing. A stopped ball can always be played again.
-    internal static void Cross(Hole hole, Golfer ball, Vector2 previous, float time)
+    internal static void Cross(Hole hole, Golfer ball, Vector2 previous)
     {
-        if (hole.Finale is not { } f || ball.Airborne || f.Kind == "clock") return;
+        if (hole.Finale is not { } f || ball.Airborne || f.Kind is "clock" or "kraken") return;
         var center = new Vector2(f.X, f.Z);
         float radiusSquared = f.Radius * f.Radius;
         if (Vector2.DistanceSquared(previous, center) <= radiusSquared ||
@@ -20,9 +20,6 @@ internal static class FinalePhysics
         var speed = ball.Velocity.Length();
         switch (f.Kind)
         {
-            case "tide":
-                ball.Velocity += new Vector2(6 * MathF.Sin(time * 1.6f), -2);
-                break;
             case "avalanche":
                 ball.Velocity = ball.Velocity * .45f + downhill * 10;
                 break;

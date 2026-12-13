@@ -1,5 +1,5 @@
 import { paintShortcut } from './shortcuts.js';
-import { hazardPose } from './track.js';
+import { hazardPose, sample } from './track.js';
 // Readable overhead view for browsers without accelerated WebGL.
 import { looks } from './world.js';
 import { skins } from './course.js';
@@ -85,6 +85,12 @@ export class PlanView {
     for (const r of lane.ramps || []) {
       ctx.fillStyle = p.rail;
       ctx.fillRect(r.x - r.width / 2, r.z - r.depth / 2, r.width, r.depth);
+    }
+    if (lane.shortcut?.kind === 'ice') {
+      const r = lane.shortcut;
+      ctx.fillStyle = '#b7e5ef';
+      for (let z = r.farZ - 4; z < r.nearZ + 3; z += 0.4)
+        ctx.fillRect(sample(lane.track, z).x - 2.45, z, 4.9, 0.42);
     }
     if (lane.shortcut) paintShortcut(ctx, lane.shortcut, this.state.trackTime || 0);
     if (lane.finale) {

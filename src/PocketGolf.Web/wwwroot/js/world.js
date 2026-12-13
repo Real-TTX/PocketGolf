@@ -552,7 +552,8 @@ export function courseMesh(theme, h) {
   scenery(g, theme, h);
   ribbon(g, h, p, { block, shape, round });
   for (const obstacle of h.obstacles)
-    courseObstacle(group(g, 0, sample(h.track, obstacle.z).y, 0), theme, obstacle);
+    if (!(h.finale?.kind === 'kraken' && obstacle.x === h.finale.x && obstacle.z === h.finale.z))
+      courseObstacle(group(g, 0, sample(h.track, obstacle.z).y, 0), theme, obstacle);
   for (const r of h.ramps || []) {
     const a = -r.width / 2,
       b = -a,
@@ -642,7 +643,17 @@ export function courseMesh(theme, h) {
   shape(green, tube, '#faedcd', x, 1.75, z, 0.055, 3.5, 0.055);
   for (let i = 0; i < 3; i++) shape(green, tube, '#c65f4c', x, 0.7 + i * 0.83, z, 0.057, 0.36, 0.057);
   for (const dx of [-0.65, 0.65])
-    shape(g, tube, '#faf1d6', h.tee.x + dx, sample(h.track, h.tee.z).y + 0.015, h.tee.z, 0.1, 0.035, 0.1);
+    shape(
+      g,
+      tube,
+      '#faf1d6',
+      h.tee.x + dx,
+      (h.shortcut?.kind === 'bow' ? h.shortcut.y : sample(h.track, h.tee.z).y) + 0.025,
+      h.tee.z,
+      0.1,
+      0.035,
+      0.1,
+    );
   const mesh = batch(g);
   // Stable world-space turf fibres and sand mottling survive batching and mip out at distance.
   mesh.material.onBeforeCompile = (shader) => {

@@ -31,9 +31,19 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 | Spukmoor | Das feuchte Grün rollt schnell, Moos bremst. Auf den Stegen schwingen Hindernisse durch die Schlaglinie. |
 | Krümelküche | Zwischen riesigen Küchenutensilien geht es über Rampen, unter Regalen hindurch und an einem beweglichen Nudelholz vorbei. |
 
-Jede Welt hat neun Bahnen. Auf Bahn 5, 7 und 9 gibt es pro Welt einen eigenen Weg an der Schikane vorbei. Im Hafen springst du aufs Schiff, in der Küche rollst du durch ein Abflussrohr und in der Burg überquerst du die Zugbrücke bei abgesenktem Blatt. In den Alpen trägt dich die Schneeschanze, auf dem Mond der Transitring. Im Comic-Kiez beschleunigt ein Flipperstößel deine Kugel außen an der Baustelle vorbei. In der Oase schluckt ein Sandtrichter die Kugel und gibt sie an einer zweiten Quelle frei. Im Spukmoor macht ein Runentor sie kurz durchlässig für Grabsteine.
+Jede Welt hat neun Bahnen. Die drei folgenden Löcher jeder Runde haben eigene Linienführungen und Schlagaufgaben.
 
-Das neunte Loch hat in jeder Welt eine eigene Mechanik. Am Kai schickt ein Kraken wechselnde Wellen, in den Alpen zieht eine Lawine die Kugel talwärts und auf dem Mond hebt die Schwerkraftschleuder sie Richtung Fahne. Im Kiez wartet ein Flipperpilz, in der Oase ein Sandwirbel und in der Burg ein zweites Fallgatter mit eigenem Takt. Der Moorspiegel versetzt die Kugel hinter den Schwingarm. In der Küche schießt ein Toaster sie über den Mixer.
+| Welt | Bahn 5 | Bahn 7 | Finale auf Bahn 9 |
+|---|---|---|---|
+| Korsarenkai | Auf dem Frachter landen | Unter der angehobenen Kranlast durchspielen | Vom Schiffsbug über den Kraken springen |
+| Alpengrün | Über die Schneeschanze springen | Auf Eis die Slalomtore schneiden | Im Lawinenfeld Schwung für die Abfahrt holen |
+| Mondstation Selene | Einen Transitring im Flug treffen | Den rollenden Ball um den Magnetkern ziehen lassen | Mit der Schwerkraftschleuder aufs Landefeld fliegen |
+| Comic-Kiez | Den Flipperstößel treffen | Über die schräge Graffiti-Bande in den Hinterhof spielen | Am Flipperpilz in die Seitengasse abprallen |
+| Oase der Winde | Im Sandtrichter versinken und an der Quelle auftauchen | Gegen zwei seitliche Luftströme zielen | Den Sandwirbel für die Dünenkurve nutzen |
+| Zinnenburg | Über die abgesenkte Zugbrücke rollen | Durch drei versetzte Mauerscharten zielen | Zwei Fallgatter mit verschiedenem Takt passieren |
+| Spukmoor | Mit dem Runentor durch Grabsteine rollen | Am schwingenden Gruftpendel vorbeiputten | Mit dem Spiegelportal die Moorschleife abkürzen |
+| Krümelküche | Durchs Abflussrohr rollen | Zwischen zwei gegenläufigen Quirlen hindurchspielen | Vom Toaster über den Mixer springen |
+
 Unter **Meine Kugel** stehen Clubweiß, Komet, Feuerball, Neon, Sternchen und Achter zur Auswahl. Die Wahl bleibt im Browser gespeichert und ist für die Mitspieler sichtbar.
 
 ## Administration

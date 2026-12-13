@@ -481,7 +481,10 @@ function accept(s, initial = false) {
       const next =
         (s.hole.shortcut && s.hole.ramps[0]?.z < p.z && s.hole.ramps[0]) ||
         (s.hole.shortcut &&
-          p.z > s.hole.shortcut.nearZ && { x: s.hole.shortcut.x, z: s.hole.shortcut.nearZ }) ||
+          p.z > s.hole.shortcut.nearZ && {
+            x: s.hole.shortcut.x - (s.hole.shortcut.kind === 'slits' ? 1.3 : 0),
+            z: s.hole.shortcut.nearZ,
+          }) ||
         s.hole.track.sections.find((section) => section.z < p.z - 1.5) ||
         s.hole.cup;
       angle = Math.atan2(next.z - p.z, next.x - p.x);

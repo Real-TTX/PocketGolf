@@ -42,9 +42,10 @@ internal static class BallPhysics
             var onBridge = ShortcutPhysics.RideBridge(hole.Shortcut, ball, time, dt);
             if (!onBridge && !ball.Airborne && ball.Velocity == Vector2.Zero) continue;
             var previous = ball.Position;
+            SeventhHolePhysics.Field(hole, ball, time, dt);
             Move(hole, ball, dt, time, onBridge);
             ShortcutPhysics.Enter(hole, ball, previous);
-            FinalePhysics.Cross(hole, ball, previous, time);
+            FinalePhysics.Cross(hole, ball, previous);
             Capture(hole, ball);
         }
 
@@ -65,6 +66,7 @@ internal static class BallPhysics
             foreach (var obstacle in hole.Obstacles)
                 BounceObstacle(hole, ball, obstacle);
             BlockRampSides(hole, ball);
+            SeventhHolePhysics.Contact(hole, ball, time);
             Track.MovingBarrier(hole, ball, time);
             if (hole.Finale is { Kind: "clock" } clock)
                 Track.MovingBarrier(hole, ball, time, FinalePhysics.ClockGate(clock));
@@ -77,8 +79,11 @@ internal static class BallPhysics
     {
         var oldHeight = ball.Height;
         var oldPosition = ball.Position;
+        var onBow = hole.Shortcut is { Kind: "bow" } prow && !ball.Airborne &&
+            ShortcutPhysics.Surface(prow, oldPosition, time) is float deck && Math.Abs(oldHeight - deck) < .025f;
+        var bowGrade = onBow && oldPosition.Y < hole.Shortcut!.FarZ + 3.4f ? -1.8f / 3.4f : 0;
         var leftRamp = RampAt(hole, oldPosition);
-        if (!ball.Airborne) { var grade = onBridge ? MathF.Tan(ShortcutPhysics.Angle(hole.Shortcut!, time)) : Track.Slope(hole, oldPosition.Y); ball.Velocity.Y -= hole.Track.Gravity * grade / (1 + grade * grade) * dt; }
+        if (!ball.Airborne) { var grade = onBow ? bowGrade : onBridge ? MathF.Tan(ShortcutPhysics.Angle(hole.Shortcut!, time)) : Track.Slope(hole, oldPosition.Y); ball.Velocity.Y -= hole.Track.Gravity * grade / (1 + grade * grade) * dt; }
         if (!ball.Airborne && leftRamp != null)
         {
             var slope = leftRamp.Height / leftRamp.Depth;
@@ -88,6 +93,7 @@ internal static class BallPhysics
         var onPatch = Math.Abs(oldPosition.X - lie.X) < lie.Width / 2 && Math.Abs(oldPosition.Y - lie.Z) < lie.Depth / 2;
         var drag = onPatch ? lie.Drag : hole.Track.Drag;
         if (!ball.Airborne && onPatch && lie.Kind == "boost") ball.Velocity.Y -= 4.5f * dt;
+        if (SeventhHolePhysics.OnIce(hole, oldPosition)) drag = .95f;
         var speed = ball.Velocity.Length();
         if (speed > 0)
         {
@@ -104,11 +110,12 @@ internal static class BallPhysics
         var climb = nextRamp == null ? 0 : Math.Max(0, oldPosition.Y - ball.Position.Y) * nextRamp.Height / nextRamp.Depth;
         var surfaceChange = Track.Floor(hole, ball.Position.Y) - Track.Floor(hole, oldPosition.Y);
         if (onBridge) surfaceChange = (ball.Position.Y - oldPosition.Y) * MathF.Tan(ShortcutPhysics.Angle(hole.Shortcut!, time));
+        if (onBow) surfaceChange = (ShortcutPhysics.Surface(hole.Shortcut, ball.Position, time) ?? oldHeight) - oldHeight;
         var support = SupportHeight(hole, ball.Position, oldHeight + Math.Max(0, surfaceChange) + climb + .012f, time, ball.PhaseSeconds > 0);
         if (!ball.Airborne && oldHeight + surfaceChange > support + .012f && (leftRamp == null || leftRamp != nextRamp))
         {
             ball.Airborne = true;
-            ball.VerticalSpeed = leftRamp == null ? 0 : -ball.Velocity.Y * leftRamp.Height / leftRamp.Depth;
+            ball.VerticalSpeed = onBow && ball.Position.Y < hole.Shortcut!.FarZ ? ball.Velocity.Y * bowGrade : leftRamp == null ? 0 : -ball.Velocity.Y * leftRamp.Height / leftRamp.Depth;
         }
         if (ball.Airborne)
         {
@@ -140,7 +147,7 @@ internal static class BallPhysics
                 Reflect(ball, normal);
             }
         }
-        if (hole.Shortcut is { Kind: "ship" } ship && ball.Height < ship.Y - .02f &&
+        if (hole.Shortcut is { Kind: "ship" or "bow" } ship && ball.Height < ship.Y - .02f &&
             ball.Height + 2 * Radius > .24f && ball.Position.Y >= ship.FarZ - Radius && ball.Position.Y <= ship.NearZ + Radius)
         {
             float immersion = Math.Clamp((ball.Height + 2 * Radius - .24f) / (ship.Y - .46f), 0, 1);
@@ -238,7 +245,7 @@ internal static class BallPhysics
         BounceBox(ball, center, new(obstacle.Width * .5f, obstacle.Depth * .5f));
     }
 
-    private static void BounceBox(Golfer ball, Vector2 center, Vector2 half)
+    internal static void BounceBox(Golfer ball, Vector2 center, Vector2 half)
     {
         var delta = ball.Position - center;
         var nearest = Vector2.Clamp(delta, -half, half);

@@ -6,7 +6,7 @@ public sealed record Shortcut(string Kind, float X, float NearZ, float FarZ, flo
 
 internal static class ShortcutPhysics
 {
-    internal static Shortcut Design(string world, float lane, float near, float far, float width, float level, int index)
+    internal static Shortcut Design(string world, float lane, float near, float far, float width, float level)
     {
         var (kind, tip) = world switch
         {
@@ -21,7 +21,7 @@ internal static class ShortcutPhysics
             _ => throw new ArgumentOutOfRangeException(nameof(world))
         };
         return new(kind, kind == "plunger" ? Math.Sign(lane) * 3.25f : lane, near, far, width, level,
-            Math.Sign(lane) * (index == 1 ? 1.2f : index == 3 ? 2.45f : 1.75f), .85f + index * .055f, (index + 1) / 2, tip);
+            Math.Sign(lane) * 1.2f, .905f, 1, tip);
     }
 
     // The bridge dwells at each end of its travel, giving a clear window to cross.
@@ -36,15 +36,16 @@ internal static class ShortcutPhysics
 
     internal static float HalfWidth(Shortcut s, float z)
     {
-        if (s.Kind != "ship") return s.Width / 2;
+        if (s.Kind is not ("ship" or "bow")) return s.Width / 2;
         float u = Math.Clamp((s.NearZ - z) / (s.NearZ - s.FarZ), 0, 1);
         return s.Width * .5f * (1 - .76f * Math.Clamp((u - .68f) / .32f, 0, 1));
     }
 
     internal static float? Surface(Shortcut? s, Vector2 p, float t)
     {
-        if (s is not { Kind: "ship" or "drawbridge" } || p.Y < s.FarZ || p.Y > TipZ(s, t) ||
+        if (s is not { Kind: "ship" or "bow" or "drawbridge" } || p.Y < s.FarZ || p.Y > TipZ(s, t) ||
             Math.Abs(p.X - s.X) > HalfWidth(s, p.Y)) return null;
+        if (s.Kind == "bow") return s.Y + Math.Clamp((s.FarZ + 3.4f - p.Y) / 3.4f, 0, 1) * 1.8f;
         return s.Kind == "ship" ? s.Y : s.Y + (p.Y - s.FarZ) * MathF.Tan(Angle(s, t));
     }
 
@@ -94,7 +95,7 @@ internal static class ShortcutPhysics
 
     // Advance the ball along the actual pipe centerline or the spiral below the sand.
     internal static float PipeX(Shortcut s, float u) =>
-        s.X + s.Bend * MathF.Sin(MathF.PI * u * (s.Variant == 2 ? 2 : 1)) + (s.Variant == 3 ? s.Bend * .6f * u : 0);
+        s.X + s.Bend * MathF.Sin(MathF.PI * u);
 
     // At ground level the outside of the pipe is solid; shots can pass below the high bend.
     internal static void PipeWall(Hole hole, Golfer ball, Vector2 previous)
