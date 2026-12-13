@@ -3,9 +3,7 @@ import * as T from '../lib/three/three.module.js';
 // All static surfaces share a draw call. Use continuous world coordinates so
 // seams don't show up when the player aims across a bend or changes elevation.
 export function finishFairway(material, hole) {
-  material.userData.cutaway = new T.Vector4(0, 0, 0, 0);
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.cutaway = { value: material.userData.cutaway };
     shader.uniforms.cupCenter = { value: new T.Vector2(hole.cup.x, hole.cup.z) };
     shader.uniforms.cupRadius = { value: hole.cupRadius };
     shader.uniforms.halfLength = { value: hole.length * 0.5 };
@@ -26,7 +24,6 @@ export function finishFairway(material, hole) {
       uniform float halfLength;
       uniform vec2 cupCenter;
       uniform float cupRadius;
-      uniform vec4 cutaway;
 
       float speck(vec2 cell) {
         vec3 p=fract(vec3(cell.xyx)*vec3(.1031,.103,.0973));
@@ -46,18 +43,6 @@ export function finishFairway(material, hole) {
         `#include <color_fragment>
         vec2 ground = landPos.xz;
         float pixel = length(fwidth(ground));
-        // Cut a soft-edged sightline through foreground scenery only. Rails
-        // and posts in front of the player remain visible for aiming.
-        if (cutaway.w > .5 && abs(lane.x) < .5) {
-          vec3 ray = cutaway.xyz - cameraPosition;
-          vec3 offset = landPos - cameraPosition;
-          float t = dot(offset,ray)/max(dot(ray,ray),.01);
-          if (t > .0 && t < .99) {
-            float radius = mix(.36, 1.18, t);
-            float edge = length(offset - ray*t) / radius;
-            if (edge < .78 || (edge < 1. && smoothstep(.78,1.,edge) < speck(floor(gl_FragCoord.xy)))) discard;
-          }
-        }
         // Cut the green and plank seams, leaving overlap under the bevel.
         float cupDistance = distance(ground,cupCenter);
         if (abs(lane.x) > .5 && cupDistance < cupRadius + .025) discard;

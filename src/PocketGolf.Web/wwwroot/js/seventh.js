@@ -77,12 +77,15 @@ export function seventhActor(h, r, { rig, box, beam, hoop, mesh, face, bake }) {
       const pt = (s, side) => [s.x + side * 2.45, s.y + 0.031, s.z];
       face(i % 5 ? '#b7e5ef' : '#a2d4e5', pt(a, -1), pt(a, 1), pt(b, 1), pt(b, -1));
     }
+    bake(rig);
     for (const [i, o] of h.obstacles.entries()) {
       const yy = sample(h.track, o.z).y;
-      box('#dfd1af', o.x, yy + 1.55, o.z, 0.105, 3.1, 0.105);
-      box(i % 2 ? '#4774bd' : '#d94c4d', o.x + 0.37, yy + 2.45, o.z, 0.75, 0.52, 0.06);
+      const flag = group(0, 0, 0);
+      box('#dfd1af', 0, 1.55, 0, 0.105, 3.1, 0.105, flag);
+      box(i % 2 ? '#4774bd' : '#d94c4d', 0.37, 2.45, 0, 0.75, 0.52, 0.06, flag);
+      bake(flag);
+      flag.position.set(o.x, yy, o.z);
     }
-    bake(rig);
     return;
   }
   if (r.kind === 'magnet') {
@@ -142,11 +145,13 @@ export function seventhActor(h, r, { rig, box, beam, hoop, mesh, face, bake }) {
     for (let i = 0; i < 3; i++) {
       const zz = z - i * 5,
         xx = x - 1.3 + i * 1.35;
-      box('#b99665', xx, 1.72, zz, 2.15, 0.33, 0.68);
-      for (const s of [-1, 1]) box('#ddc597', xx + s * 0.91, 0.78, zz, 0.14, 1.55, 0.6);
-      box(gold, xx, 0.044, zz, 0.55, 0.065, 0.65);
+      const gate = group(0, 0, 0);
+      box('#b99665', 0, 1.72, 0, 2.15, 0.33, 0.68, gate);
+      for (const s of [-1, 1]) box('#ddc597', s * 0.91, 0.78, 0, 0.14, 1.55, 0.6, gate);
+      box(gold, 0, 0.044, 0, 0.55, 0.065, 0.65, gate);
+      bake(gate);
+      gate.position.set(xx, 0, zz);
     }
-    bake(rig);
     return;
   }
   if (r.kind === 'pendulum') {

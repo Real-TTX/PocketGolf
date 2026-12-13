@@ -145,25 +145,24 @@ export function outskirts(g, theme, hole, kit) {
   } else if (theme === 'comic') {
     for (let i = 0; i < 23; i++) {
       const height = 4 + random(i + 15) * 11;
-      const x = (i - 11) * 4.9,
-        z = -end - 13 - random(i) * 9;
+      const tower = group(g, (i - 11) * 4.9, 0, -end - 13 - random(i) * 9);
       const wall = ['#a5a9c5', '#6a99b1', '#93b499', '#cf9b99'][i % 4];
-      block(g, wall, x, height / 2, z, 4.8, height, 4);
-      block(g, '#536782', x, height, z, 4.84, 0.31, 4.16);
+      block(tower, wall, 0, height / 2, 0, 4.8, height, 4);
+      block(tower, '#536782', 0, height, 0, 4.84, 0.31, 4.16);
       for (let row = 0; row < 3; row++) {
         for (const offset of [-1.38, 0, 1.38])
           block(
-            g,
+            tower,
             (row + i) % 3 ? '#648798' : '#ffe6b1',
-            x + offset,
+            offset,
             height - 1.11 - row * 1.5,
-            z + 2.04,
+            2.04,
             0.89,
             0.92,
             0.16,
           );
       }
-      if (i % 3 === 0) block(g, '#84849c', x - 0.53, height + 0.56, z, 0.98, 1.28, 1.22);
+      if (i % 3 === 0) block(tower, '#84849c', -0.53, height + 0.56, 0, 0.98, 1.28, 1.22);
     }
   } else if (theme === 'oasis') {
     for (const side of [-1, 1]) {
@@ -226,8 +225,9 @@ export function outskirts(g, theme, hole, kit) {
           );
       } else if (theme === 'lunar') {
         if (i % 4 === 0) {
-          block(g, night, x, 0.65, z, 0.24, 1.3, 0.24);
-          block(g, '#83ecf1', x, 1.38, z, 0.28, 0.37, 0.28);
+          const beacon = group(g, x, 0, z);
+          block(beacon, night, 0, 0.65, 0, 0.24, 1.3, 0.24);
+          block(beacon, '#83ecf1', 0, 1.38, 0, 0.28, 0.37, 0.28);
         } else shape(g, rock, '#9891a5', x, 0.18, z, 0.6 * s, 0.38 * s, 0.7 * s);
       } else if (theme === 'oasis') {
         const agave = group(g, x, 0, z, s * 0.92, random(i) * 2);

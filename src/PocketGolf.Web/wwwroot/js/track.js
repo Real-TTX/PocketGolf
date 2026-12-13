@@ -19,7 +19,7 @@ export function cupPlacement(h) {
 }
 
 // Follow each bend with a mitred profile. The inner face stays on the server's collision line.
-function edging(sections, p, quad, block, g) {
+function edging(sections, p, quad, block, occluder) {
   const rim = [
     ...sections.map((s) => new T.Vector3(s.x + s.half, s.y, s.z)),
     ...[...sections].reverse().map((s) => new T.Vector3(s.x - s.half, s.y, s.z)),
@@ -59,9 +59,10 @@ function edging(sections, p, quad, block, g) {
     }),
   );
   for (let i = 0; i < rim.length; i++) {
-    const start = rings[i],
+    const rail = occluder(),
+      start = rings[i],
       end = rings[(i + 1) % rim.length];
-    for (let k = 0; k < colors.length; k++) quad(start[k], start[k + 1], end[k + 1], end[k], colors[k]);
+    for (let k = 0; k < colors.length; k++) quad(rail, start[k], start[k + 1], end[k + 1], end[k], colors[k]);
     const a = rim[i],
       b = rim[(i + 1) % rim.length];
     const count = Math.max(1, Math.round(a.distanceTo(b) / 3.4));
@@ -70,27 +71,35 @@ function edging(sections, p, quad, block, g) {
         .clone()
         .lerp(b, (j + 0.5) / count)
         .addScaledVector(normals[i], 0.14);
-      const strap = block(g, p.edge, point.x, point.y + 0.343, point.z, 0.253, 0.046, 0.2);
+      const strap = block(rail, p.edge, point.x, point.y + 0.343, point.z, 0.253, 0.046, 0.2);
       strap.rotation.y = Math.atan2(-normals[i].z, normals[i].x);
-      block(g, glint, point.x, point.y + 0.371, point.z, 0.075, 0.016, 0.075, strap.rotation.y);
+      block(rail, glint, point.x, point.y + 0.371, point.z, 0.075, 0.016, 0.075, strap.rotation.y);
     }
   }
 }
 
 // Build every floor, skirt and rail from the same section endpoints the server collides with.
 export function ribbon(g, h, p, kit) {
-  const { block, shape, round } = kit,
+  const { block, shape, round, occluders } = kit,
     tr = h.track,
     sections = tr.sections;
-  function beam(a, b, color, width, height = width) {
+  // Keep the parts of each obstruction consecutive when the course is baked.
+  // Floors, skirts and supporting beams remain opaque behind them.
+  function occluder() {
+    const owner = new T.Group();
+    g.add(owner);
+    occluders.push(owner);
+    return owner;
+  }
+  function beam(parent, a, b, color, width, height = width) {
     const from = new T.Vector3(...a),
       to = new T.Vector3(...b),
       mid = from.clone().lerp(to, 0.5);
-    const m = block(g, color, mid.x, mid.y, mid.z, width, height, from.distanceTo(to));
+    const m = block(parent, color, mid.x, mid.y, mid.z, width, height, from.distanceTo(to));
     m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), to.sub(from).normalize());
     return m;
   }
-  function quad(a, b, c, d, color, surface) {
+  function quad(parent, a, b, c, d, color, surface) {
     const geo = new T.BufferGeometry();
     geo.setAttribute(
       'position',
@@ -124,20 +133,22 @@ export function ribbon(g, h, p, kit) {
       ];
       geo.setAttribute('surface', new T.Float32BufferAttribute(values.flat(), 3));
     }
-    shape(g, geo, color, 0, 0, 0, 1, 1, 1);
+    shape(parent, geo, color, 0, 0, 0, 1, 1, 1);
   }
-  edging(sections, p, quad, block, g);
+  edging(sections, p, quad, block, occluder);
   const point = (s, side, dy = 0) => [s.x + side * s.half, s.y + dy, s.z];
   for (let i = 1; i < sections.length; i++) {
     const a = sections[i - 1],
       b = sections[i],
       bridge = tr.span.kind === 'bridge' && i === tr.span.last,
       tunnel = tr.span.kind === 'tunnel' && i === tr.span.last;
+    const handrails = bridge ? [occluder(), occluder()] : null;
     const steps = Math.max(2, Math.ceil((a.z - b.z) / (bridge ? 0.53 : 1.55)));
     for (let n = 0; n < steps; n++) {
       const s = sample(tr, a.z + ((b.z - a.z) * n) / steps),
         e = sample(tr, a.z + ((b.z - a.z) * (n + 1)) / steps);
       quad(
+        g,
         point(s, -1),
         point(s, 1),
         point(e, 1),
@@ -148,7 +159,7 @@ export function ribbon(g, h, p, kit) {
       if (bridge) {
         // These inlays are part of the floor, never foreground obstructions.
         const seam = (side, dz) => [s.x + side * s.half, s.y + 0.012, s.z + dz];
-        quad(seam(-1, 0.015), seam(1, 0.015), seam(1, -0.015), seam(-1, -0.015), '#624135', [-1, 0, 0]);
+        quad(g, seam(-1, 0.015), seam(1, 0.015), seam(1, -0.015), seam(-1, -0.015), '#624135', [-1, 0, 0]);
         for (const side of [-1, 1]) {
           const pin = sample(tr, (s.z + e.z) / 2);
           shape(
@@ -167,13 +178,14 @@ export function ribbon(g, h, p, kit) {
       for (const side of [-1, 1]) {
         const bottom = bridge ? 0.38 : s.y + 0.93,
           endBottom = bridge ? 0.38 : e.y + 0.93;
-        quad(point(s, side), point(e, side), point(e, side, -endBottom), point(s, side, -bottom), p.edge);
+        quad(g, point(s, side), point(e, side), point(e, side, -endBottom), point(s, side, -bottom), p.edge);
         if (bridge) {
+          const handrail = handrails[side < 0 ? 0 : 1];
           if (n % 2 === 0) {
             const x = s.x + side * s.half;
-            block(g, p.edge, x, s.y + 0.49, s.z, 0.17, 1.05, 0.17);
+            block(handrail, p.edge, x, s.y + 0.49, s.z, 0.17, 1.05, 0.17);
           }
-          beam(point(s, side, 0.94), point(e, side, 0.94), '#dbbd85', 0.09);
+          beam(handrail, point(s, side, 0.94), point(e, side, 0.94), '#dbbd85', 0.09);
         }
       }
     }
@@ -183,24 +195,24 @@ export function ribbon(g, h, p, kit) {
           let x = s.x + side * (s.half - 0.27);
           block(g, p.edge, x, (s.y - 0.98) / 2, s.z, 0.55, s.y + 0.98, 0.6);
         }
-        beam(point(a, side, -0.22), point(b, side, -1.65), p.edge, 0.18);
-        beam(point(b, side, -0.22), point(a, side, -1.65), p.edge, 0.18);
+        beam(g, point(a, side, -0.22), point(b, side, -1.65), p.edge, 0.18);
+        beam(g, point(b, side, -0.22), point(a, side, -1.65), p.edge, 0.18);
       }
     }
     if (tunnel) {
+      const frames = Array.from({ length: 5 }, (_, j) => sample(tr, a.z + ((b.z - a.z) * j) / 4));
       for (const side of [-1, 1]) {
-        quad(point(a, side), point(a, side, 2.52), point(b, side, 2.52), point(b, side), p.edge);
-        beam(point(a, side, 1.52), point(b, side, 1.52), '#ffdf95', 0.12);
+        const wall = occluder();
+        quad(wall, point(a, side), point(a, side, 2.52), point(b, side, 2.52), point(b, side), p.edge);
+        beam(wall, point(a, side, 1.52), point(b, side, 1.52), '#ffdf95', 0.12);
+        for (const s of frames) block(wall, p.rail, s.x + side * s.half, s.y + 1.15, s.z, 0.32, 2.3, 0.28);
       }
-      for (let j = 0; j <= 4; j++) {
-        const s = sample(tr, a.z + ((b.z - a.z) * j) / 4);
-        for (const side of [-1, 1]) block(g, p.rail, s.x + side * s.half, s.y + 1.15, s.z, 0.32, 2.3, 0.28);
-        beam(point(s, -1, 2.13), point(s, 1, 2.13), p.rail, 0.24, 0.25);
-      }
+      for (const s of frames)
+        occluders.push(beam(g, point(s, -1, 2.13), point(s, 1, 2.13), p.rail, 0.24, 0.25));
     }
   }
   for (const s of [sections[0], sections.at(-1)]) {
-    quad(point(s, -1), point(s, 1), point(s, 1, -s.y - 0.93), point(s, -1, -s.y - 0.93), p.edge);
+    quad(g, point(s, -1), point(s, 1), point(s, 1, -s.y - 0.93), point(s, -1, -s.y - 0.93), p.edge);
   }
   if (h.tricks?.length) return;
   const lie = tr.lie,
@@ -210,6 +222,7 @@ export function ribbon(g, h, p, kit) {
     const z = lie.z + lie.depth * (i / 8 - 0.5),
       end = z + lie.depth / 8;
     quad(
+      g,
       mark(lie.x - lie.width / 2, z),
       mark(lie.x + lie.width / 2, z),
       mark(lie.x + lie.width / 2, end),
@@ -218,7 +231,7 @@ export function ribbon(g, h, p, kit) {
     );
     if (i % 3 === 0)
       for (const side of [-1, 1])
-        beam(mark(lie.x, z), mark(lie.x + side * lie.width * 0.29, end), '#f8eab9', 0.055);
+        beam(g, mark(lie.x, z), mark(lie.x + side * lie.width * 0.29, end), '#f8eab9', 0.055);
   }
 }
 
@@ -251,9 +264,7 @@ export function movingKit(root, h, p, theme) {
   const half = hazardPose(m, 0).half,
     height = m.kind === 'gate' ? 1.1 : 0.88;
   let roller;
-  if (m.kind === 'none') {
-    // The tunnel roof below still follows the camera on trick holes.
-  } else if (theme === 'kitchen' && m.kind === 'slide') {
+  if (theme === 'kitchen' && m.kind === 'slide') {
     roller = piece(pivot, new T.CylinderGeometry(0.33, 0.33, 1.28, 16), '#ca945f', 0, 0.35, 0);
     roller.rotation.z = Math.PI / 2;
     for (const side of [-1, 1])
@@ -274,7 +285,7 @@ export function movingKit(root, h, p, theme) {
         Math.PI;
     }
     for (const y of [0.42, 0.91]) piece(pivot, new T.BoxGeometry(half * 2, 0.14, 0.42), '#595258', 0, y, 0);
-  } else {
+  } else if (m.kind !== 'none') {
     piece(pivot, new T.BoxGeometry(half * 2, height, 0.48), p.accent, 0, height / 2, 0);
     for (const side of [-1, 1])
       piece(pivot, new T.CylinderGeometry(0.24, 0.24, height, 12), p.rail, side * half, height / 2, 0);
@@ -285,7 +296,6 @@ export function movingKit(root, h, p, theme) {
   if (m.kind === 'gate')
     for (const side of [-1, 1])
       piece(root, new T.BoxGeometry(0.3, 3.8, 0.4), p.edge, m.x + side * (half + 0.36), y + 1.9, m.z);
-  let roof;
   if (tr.span.kind === 'tunnel') {
     const a = tr.sections[tr.span.first],
       b = tr.sections[tr.span.last],
@@ -307,23 +317,15 @@ export function movingKit(root, h, p, theme) {
     geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     geo.computeVertexNormals();
-    roof = piece(root, geo, p.edge, 0, 0, 0);
+    const roof = piece(root, geo, p.edge, 0, 0, 0);
     roof.material.side = T.DoubleSide;
   }
-  return (time, subjectZ) => {
+  return (time) => {
     if (m.kind !== 'none') {
       const pose = hazardPose(m, time);
       pivot.position.set(pose.x, y + pose.bottom, m.z);
       pivot.rotation.y = -pose.angle;
       if (roller) roller.rotation.x = (pose.x - m.x) / 0.33;
-    }
-    if (roof) {
-      const a = tr.sections[tr.span.first],
-        b = tr.sections[tr.span.last];
-      roof.visible = !(
-        (subjectZ < b.z + 12 && subjectZ > b.z - 8) ||
-        (subjectZ <= a.z + 5 && subjectZ >= b.z)
-      );
     }
   };
 }

@@ -147,13 +147,14 @@ export function landmarks(g, theme, hole, kit) {
     }
   }
   function flowers(x, z, n) {
+    const patch = group(g, x, 0, z);
     for (let i = 0; i < n; i++) {
-      const dx = x + (random(i + 71) - 0.5) * 3.3,
-        dz = z + (random(i + 31) - 0.5) * 3;
-      shape(g, peak, '#518359', dx, 0.22, dz, 0.085, 0.6, 0.085);
+      const dx = (random(i + 71) - 0.5) * 3.3,
+        dz = (random(i + 31) - 0.5) * 3;
+      shape(patch, peak, '#518359', dx, 0.22, dz, 0.085, 0.6, 0.085);
       for (let k = 0; k < 4; k++)
         shape(
-          g,
+          patch,
           rock,
           ['#ffd46f', '#d58099', '#fbe9cc'][i % 3],
           dx + Math.cos(k * 1.57) * 0.105,
@@ -209,11 +210,11 @@ export function landmarks(g, theme, hole, kit) {
     shape(light, round, dark, 0, 8.77, 0, 1.55, 0.3, 1.55);
     shape(light, round, '#ffd978', 0, 9.43, 0, 0.91, 1.22, 0.91);
     shape(light, taper, '#b94741', 0, 10.55, 0, 1.5, 1.23, 1.5);
+    const dock = group(g, w + 3.1, 0, -l);
     for (let i = 0; i < 23; i++) {
-      block(g, '#ae805e', w + 3.1, 0, -l + i * 1.5, 4, 0.27, 1.36);
+      block(dock, '#ae805e', 0, 0, i * 1.5, 4, 0.27, 1.36);
       if (i % 3 === 0)
-        for (const side of [-1, 1])
-          shape(g, round, timber, w + 3.1 + side * 1.85, 0.13, -l + i * 1.5, 0.24, 1.85, 0.24);
+        for (const side of [-1, 1]) shape(dock, round, timber, side * 1.85, 0.13, i * 1.5, 0.24, 1.85, 0.24);
       block(
         g,
         '#86d7d0',
@@ -241,13 +242,12 @@ export function landmarks(g, theme, hole, kit) {
     ring.rotation.x = 1.2;
     ring.rotation.z = 0.24;
     for (let i = 0; i < 3; i++) {
-      const x = w + 5 + (i % 2) * 4,
-        z = -l + i * 8;
-      shape(g, ball, '#c6d9db', x, 0.55, z, 3.6, 2.55, 3.6);
-      shape(g, round, '#395867', x, 0.85, z, 3.56, 0.45, 3.56);
+      const dome = group(g, w + 5 + (i % 2) * 4, 0, -l + i * 8);
+      shape(dome, ball, '#c6d9db', 0, 0.55, 0, 3.6, 2.55, 3.6);
+      shape(dome, round, '#395867', 0, 0.85, 0, 3.56, 0.45, 3.56);
       for (let k = 0; k < 6; k++) {
         const a = (k * Math.PI) / 3;
-        shape(g, rock, '#65b6c7', x + 2.9 * Math.cos(a), 1.85, z + 2.9 * Math.sin(a), 0.68, 0.54, 0.68);
+        shape(dome, rock, '#65b6c7', 2.9 * Math.cos(a), 1.85, 2.9 * Math.sin(a), 0.68, 0.54, 0.68);
       }
     }
     for (let i = 0; i < 4; i++) {
@@ -297,20 +297,19 @@ export function landmarks(g, theme, hole, kit) {
     shape(g, round, '#50bcb1', w + 10, 0, 2, 7, 0.18, 12);
   } else if (theme === 'kitchen') {
     for (let i = 0; i < 7; i++) {
-      const x = -w - 3 - (i % 2) * 1.4,
-        z = -l + 3 + i * 3.1;
-      const pastry = shape(g, kit.ring, '#bd8656', x, 0.53, z, 1.34, 1.34, 1);
+      const donut = group(g, -w - 3 - (i % 2) * 1.4, 0, -l + 3 + i * 3.1);
+      const pastry = shape(donut, kit.ring, '#bd8656', 0, 0.53, 0, 1.34, 1.34, 1);
       pastry.rotation.x = Math.PI / 2;
-      const icing = shape(g, kit.ring, i % 2 ? '#ea8caa' : '#d9b3e4', x, 0.75, z, 1.32, 1.32, 0.62);
+      const icing = shape(donut, kit.ring, i % 2 ? '#ea8caa' : '#d9b3e4', 0, 0.75, 0, 1.32, 1.32, 0.62);
       icing.rotation.x = Math.PI / 2;
       for (let k = 0; k < 14; k++) {
         const a = k * 0.449;
         block(
-          g,
+          donut,
           ['#ffdf79', '#ffeff0', '#73bec9'][k % 3],
-          x + 1.32 * Math.cos(a),
+          1.32 * Math.cos(a),
           0.94,
-          z + 1.32 * Math.sin(a),
+          1.32 * Math.sin(a),
           0.19,
           0.06,
           0.085,
@@ -331,30 +330,24 @@ export function landmarks(g, theme, hole, kit) {
         i,
       );
   } else if (theme === 'castle') {
-    for (let i = 0; i < 11; i++) {
-      const x = -w + (i * (2 * w)) / 10;
-      for (let j = 0; j < 3; j++)
-        block(g, '#ad9ba4', x + (j % 2) * 0.37, j * 0.91 + 1, -l - 3.41, 1.05, 0.4, 0.1);
-    }
     for (const side of [-1, 1]) {
       const x = side * (w + 1.4);
       for (let i = 0; i < 4; i++) {
-        const z = -l + 3 + i * 7;
-        block(g, timber, x, 1.6, z, 0.13, 3.4, 0.13);
-        block(g, gold, x, 3.1, z, 0.88, 0.12, 0.14);
-        block(g, '#ae435b', x, 2.36, z, 0.75, 1.36, 0.1);
-        block(g, gold, x, 2.4, z + 0.08, 0.14, 0.82, 0.08);
+        const banner = group(g, x, 0, -l + 3 + i * 7);
+        block(banner, timber, 0, 1.6, 0, 0.13, 3.4, 0.13);
+        block(banner, gold, 0, 3.1, 0, 0.88, 0.12, 0.14);
+        block(banner, '#ae435b', 0, 2.36, 0, 0.75, 1.36, 0.1);
+        block(banner, gold, 0, 2.4, 0.08, 0.14, 0.82, 0.08);
       }
       stall(side * (w + 8), -l * 0.25, '#93445e', side * 1.4);
     }
   } else if (theme === 'comic') {
     stall(w + 4, -3, '#ea6986', -0.9);
     for (let i = 0; i < 7; i++) {
-      const x = -w - 2,
-        z = -l + i * 4.4;
-      block(g, '#3f6980', x, 0.67, z, 0.16, 1.55, 0.16);
-      block(g, '#e76559', x, 1.55, z, 0.72, 0.54, 0.81);
-      block(g, '#ffe2a2', x, 1.57, z + 0.42, 0.44, 0.07, 0.04);
+      const mailbox = group(g, -w - 2, 0, -l + i * 4.4);
+      block(mailbox, '#3f6980', 0, 0.67, 0, 0.16, 1.55, 0.16);
+      block(mailbox, '#e76559', 0, 1.55, 0, 0.72, 0.54, 0.81);
+      block(mailbox, '#ffe2a2', 0, 1.57, 0.42, 0.44, 0.07, 0.04);
     }
     for (let i = 0; i < 8; i++) flowers(w + 2 + (i % 2) * 2, -l + 3 + i * 3.4, 5);
   } else if (theme === 'spooky') {
@@ -362,27 +355,26 @@ export function landmarks(g, theme, hole, kit) {
       const x = (i % 2 ? 1 : -1) * (w + 1.7 + random(i) * 4),
         z = -l + random(i + 37) * hole.length,
         s = 0.4 + random(i + 4) * 0.7;
-      shape(g, round, '#c0c5ad', x, 0.35 * s, z, 0.12 * s, 0.85 * s, 0.12 * s);
-      shape(g, taper, i % 2 ? '#8cd5bf' : '#ae80ac', x, 0.9 * s, z, 0.68 * s, 0.45 * s, 0.68 * s);
+      const mushroom = group(g, x, 0, z, s);
+      shape(mushroom, round, '#c0c5ad', 0, 0.35, 0, 0.12, 0.85, 0.12);
+      shape(mushroom, taper, i % 2 ? '#8cd5bf' : '#ae80ac', 0, 0.9, 0, 0.68, 0.45, 0.68);
     }
     for (const side of [-1, 1])
       for (let i = 0; i < 14; i++) {
-        const x = side * (w + 2),
-          z = -l + i * 2.1;
-        block(g, dark, x, 0.85, z, 0.12, 1.9, 0.14);
-        shape(g, peak, '#847388', x, 1.91, z, 0.23, 0.48, 0.23);
-        block(g, dark, x, 1.12, z + 1, 0.12, 0.11, 2.08);
+        const post = group(g, side * (w + 2), 0, -l + i * 2.1);
+        block(post, dark, 0, 0.85, 0, 0.12, 1.9, 0.14);
+        shape(post, peak, '#847388', 0, 1.91, 0, 0.23, 0.48, 0.23);
+        block(post, dark, 0, 1.12, 1, 0.12, 0.11, 2.08);
       }
   } else {
     for (let i = 0; i < 14; i++)
       flowers((i % 2 ? 1 : -1) * (w + 2 + random(i) * 3), -l + random(i + 39) * hole.length, 6);
     for (let i = 0; i < 3; i++) {
-      const x = w + 5,
-        z = -l + i * 9;
-      block(g, timber, x, 1.1, z, 3, 0.18, 1.6);
+      const bench = group(g, w + 5, 0, -l + i * 9);
+      block(bench, timber, 0, 1.1, 0, 3, 0.18, 1.6);
       for (const s of [-1, 1]) {
-        block(g, '#bc9469', x, 0.62, z + s * 1.2, 3.3, 0.2, 0.44);
-        block(g, timber, x + s * 0.9, 0.52, z, 0.26, 1.1, 1.8);
+        block(bench, '#bc9469', 0, 0.62, s * 1.2, 3.3, 0.2, 0.44);
+        block(bench, timber, s * 0.9, 0.52, 0, 0.26, 1.1, 1.8);
       }
     }
   }

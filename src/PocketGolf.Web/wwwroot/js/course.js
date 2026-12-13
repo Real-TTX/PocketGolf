@@ -4,6 +4,7 @@ import { daylight } from './daylight.js';
 import { Putter, surface } from './putter.js';
 import { Feedback, contacts, renderLag } from './feedback.js';
 import { Orbit } from './orbit.js';
+import { CameraFades } from './sightline.js';
 import { sample } from './track.js';
 import { ballRadius, dropMs, justScored, sinkEndMs, startSink, sampleSink } from './cup.js';
 
@@ -249,6 +250,7 @@ export class CourseView {
   }
   setCourse(theme, h) {
     this.state = null;
+    this.fades?.dispose();
     if (this.actors) {
       this.scene.remove(this.actors.root);
       this.actors.dispose();
@@ -261,7 +263,8 @@ export class CourseView {
       this.terrain.geometry.dispose();
       this.terrain.material.dispose();
     }
-    this.terrain = courseMesh(theme, h);
+    this.terrain = courseMesh(theme, h, this.preview);
+    if (!this.preview) this.fades = new CameraFades(this.terrain, this.actors);
     this.scene.add(this.terrain);
     this.h = h;
     this.theme = theme;
@@ -474,7 +477,6 @@ export class CourseView {
     this.actors.update(
       now / 1000,
       trackTime == null ? now / 1000 : trackTime + Math.min(0.1, (now - this.receivedAt) / 1000),
-      this.overhead ? undefined : own?.player.z,
       own?.player,
       this.flagLift,
     );
@@ -568,6 +570,7 @@ export class CourseView {
     // The camera settles on the green instead of following the ball underground.
     const cup = this.actors.cup;
     const ball = subject && this.greenTarget.copy(subject.root.position);
+    const switched = this.followId !== subject?.player.id;
     if (subject?.sink) ball.y = Math.max(ball.y, cup.y + (ball.z - cup.z) * cup.slope);
     const extent = Math.max(this.h.length * 1.04, this.h.width * 1.41);
     const scale = Math.max(0.88, 1.23 / aspect);
@@ -660,9 +663,11 @@ export class CourseView {
     }
     const ease = this.snapCamera || this.preview ? 1 : 1 - Math.exp(-10 * dt);
     this.camera.lookAt(this.target);
-    const cutaway = this.terrain.material.userData.cutaway;
-    if (!this.preview && !this.overhead && ball) cutaway.set(ball.x, ball.y + 0.32, ball.z, 1);
-    else cutaway.w = 0;
+    if (this.fades) {
+      const target = !this.overhead && ball ? this.labelPoint.copy(ball) : null;
+      if (target) target.y += 0.32;
+      this.fades.update(this.camera.position, target, dt, this.snapCamera || switched || this.reduced);
+    }
     if (Math.abs(this.camera.fov - lens) > 0.015) {
       this.camera.fov = T.MathUtils.lerp(this.camera.fov, lens, ease);
       this.camera.updateProjectionMatrix();
@@ -670,6 +675,7 @@ export class CourseView {
     this.snapCamera = false;
   }
   dispose() {
+    this.fades?.dispose();
     this.light.dispose();
     this.putter.dispose();
     this.feedback.dispose();

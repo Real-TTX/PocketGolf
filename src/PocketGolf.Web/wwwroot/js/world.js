@@ -211,6 +211,7 @@ function scenery(g, theme, h) {
     p = looks[theme] || looks.alpine;
   block(g, p.land, 0, -1.7, 0, 210, 1.5, 210);
   g = group(g, 0, -0.93, 0);
+  // Each direct child here can fade independently of its neighbours.
   outskirts(g, theme, h, { block, shape, group, rock, peak, tube, taper, sample, pine, deadTree });
   landmarks(g, theme, h, { block, shape, group, rock, round, peak, taper, ball, ring, pyramid });
   if (theme === 'alpine') {
@@ -235,7 +236,7 @@ function scenery(g, theme, h) {
         '#b7bbaa',
       );
     windmill(g, -w - 3, -l - 3, 1.2);
-    for (let i = 0; i < 4; i++) cloud(g, -23 + i * 15, 11 + (i % 2) * 4, -l - 21, 1.3);
+    for (let i = 0; i < 4; i++) cloud(group(g, 0, 0, 0), -23 + i * 15, 11 + (i % 2) * 4, -l - 21, 1.3);
   } else if (theme === 'comic') {
     for (let i = 0; i < 5; i++)
       house(
@@ -247,23 +248,30 @@ function scenery(g, theme, h) {
         0.08 * ((i % 3) - 1),
       );
     for (let i = 0; i < 4; i++) {
-      const x = (i % 2 ? 1 : -1) * (w + 3.4),
-        z = -l + 3 + i * 5;
-      block(g, '#ae7757', x, 1.3, z, 0.6, 3, 0.6);
-      shape(g, rock, '#55ac6d', x, 3.4, z, 1.8, 1.95, 1.8);
+      const tree = group(g, (i % 2 ? 1 : -1) * (w + 3.4), 0, -l + 3 + i * 5);
+      block(tree, '#ae7757', 0, 1.3, 0, 0.6, 3, 0.6);
+      shape(tree, rock, '#55ac6d', 0, 3.4, 0, 1.8, 1.95, 1.8);
     }
-    for (let i = 0; i < 14; i++) block(g, '#fff1c8', i * 1.16 - 8, 0.64, -l - 2, 0.68, 1.76, 0.23);
-    block(g, '#f0cf9c', 0, 0.8, -l - 2.2, 17, 0.22, 0.2);
-    for (let i = 0; i < 4; i++) cloud(g, -25 + i * 14, 9 + (i % 2) * 2, -l - 18, 1.35);
+    const fence = group(g, 0, 0, -l - 2);
+    for (let i = 0; i < 14; i++) block(fence, '#fff1c8', i * 1.16 - 8, 0.64, 0, 0.68, 1.76, 0.23);
+    block(fence, '#f0cf9c', 0, 0.8, -0.2, 17, 0.22, 0.2);
+    for (let i = 0; i < 4; i++) cloud(group(g, 0, 0, 0), -25 + i * 14, 9 + (i % 2) * 2, -l - 18, 1.35);
   } else if (theme === 'castle') {
-    block(g, '#938c9a', 0, 2.4, -l - 4, w * 2 + 10, 5, 1.1);
-    for (let i = 0; i < (w + 5) * 1.4; i++) block(g, '#a89ba7', -w - 4 + i * 1.4, 5.3, -l - 4, 0.82, 1, 1.25);
+    const wall = group(g, 0, 0, -l - 4);
+    block(wall, '#938c9a', 0, 2.4, 0, w * 2 + 10, 5, 1.1);
+    for (let i = 0; i < (w + 5) * 1.4; i++) block(wall, '#a89ba7', -w - 4 + i * 1.4, 5.3, 0, 0.82, 1, 1.25);
+    for (let i = 0; i < 11; i++) {
+      const x = -w + (i * (2 * w)) / 10;
+      for (let j = 0; j < 3; j++)
+        block(wall, '#ad9ba4', x + (j % 2) * 0.37, j * 0.91 + 1, 0.59, 1.05, 0.4, 0.1);
+    }
     for (const side of [-1, 1]) {
       tower(g, side * (w + 3), -l - 3, 1.28);
       tower(g, side * (w + 4.4), l - 3, 0.9);
     }
-    block(g, '#564e60', 0, 1.9, -l - 3.38, 4, 4, 0.32);
-    for (let i = 0; i < 8; i++) block(g, '#b28b62', 0, 0.12, -l - 3 + i * 0.37, 3, 0.18, 0.34);
+    block(wall, '#564e60', 0, 1.9, 0.62, 4, 4, 0.32);
+    const walkway = group(g, 0, 0, -l - 3);
+    for (let i = 0; i < 8; i++) block(walkway, '#b28b62', 0, 0.12, i * 0.37, 3, 0.18, 0.34);
     pine(g, -w - 7, 0, 1);
     pine(g, w + 8, -2, 1.1);
     for (let i = 0; i < 5; i++) mountain(g, -35 + i * 16, -l - 25, 2 + (i % 2));
@@ -278,10 +286,11 @@ function scenery(g, theme, h) {
     for (let i = 0; i < 8; i++) {
       const x = (i % 2 ? 1 : -1) * (w + 2.5 + (i % 3)),
         z = -l + ((i * 4.8) % h.length);
-      const stone = block(g, '#8e849a', x, 0.68, z, 0.82, 1.7, 0.42);
+      const grave = group(g, x, 0, z);
+      const stone = block(grave, '#8e849a', 0, 0.68, 0, 0.82, 1.7, 0.42);
       stone.rotation.z = ((i % 3) - 1) * 0.12;
-      block(g, '#665b79', x, 0.8, z + 0.23, 0.08, 0.56, 0.05);
-      block(g, '#665b79', x, 0.86, z + 0.23, 0.38, 0.09, 0.05);
+      block(grave, '#665b79', 0, 0.8, 0.23, 0.08, 0.56, 0.05);
+      block(grave, '#665b79', 0, 0.86, 0.23, 0.38, 0.09, 0.05);
     }
     for (const side of [-1, 1]) tower(g, side * (w + 5), -l - 6, 1.28);
     shape(g, ball, '#ffe9b7', -w - 12, 13, -l - 16, 3, 3, 3);
@@ -289,25 +298,38 @@ function scenery(g, theme, h) {
     for (let i = 0; i < 26; i++) block(g, '#cb9668', 0, 0.01, -63 + i * 5, 170, 0.06, 0.12);
     mug(g, -w - 5, -l + 1, 1.78);
     cheese(g, w + 3.4, l - 3, 1.6);
-    block(g, '#f5d3b3', 0, 7, -l - 12, 75, 18, 0.8);
+    const tiles = group(g, 0, 0, -l - 12);
+    block(tiles, '#f5d3b3', 0, 7, 0, 75, 18, 0.8);
     for (let i = 0; i < 10; i++)
       for (let j = 0; j < 3; j++)
-        block(g, (i + j) % 2 ? '#8dc6bd' : '#f2dfbe', -23 + i * 5.2, j * 4.1, -l - 11.45, 5.07, 3.97, 0.28);
+        block(tiles, (i + j) % 2 ? '#8dc6bd' : '#f2dfbe', -23 + i * 5.2, j * 4.1, 0.55, 5.07, 3.97, 0.28);
     for (let i = 0; i < 3; i++) {
+      const jar = group(g, w + 4 + i * 2.7, 0, -l - 4);
       const c = ['#d35c53', '#e4bc4e', '#8dc5b8'][i];
-      shape(g, round, c, w + 4 + i * 2.7, 1.8, -l - 4, 1.2, 3.5 + i * 0.4, 1.2);
-      shape(g, round, '#9e7a63', w + 4 + i * 2.7, 3.72 + i * 0.2, -l - 4, 1.28, 0.35, 1.28);
+      shape(jar, round, c, 0, 1.8, 0, 1.2, 3.5 + i * 0.4, 1.2);
+      shape(jar, round, '#9e7a63', 0, 3.72 + i * 0.2, 0, 1.28, 0.35, 1.28);
     }
     const spoon = group(g, -w - 3, 0, l - 3, 1, -0.28);
     block(spoon, '#a9b5b6', 0, 0, 0, 0.53, 0.2, 6);
     shape(spoon, ball, '#bac6c5', 0, 0.12, -3.3, 1.2, 0.22, 1.6);
   }
+  return g.children;
 }
 
 // Bake scenery in one indexed mesh. Preserve shared vertices within a model
 // without merging vertices across material boundaries or hard edges.
-function batch(root, terrain = false) {
+function batch(root, terrain = false, occluders = []) {
   root.updateMatrixWorld(true);
+  // Keep the index range of each prop while baking. No need to keep the
+  // source scene graph or to split the mesh into hundreds of draw calls.
+  const owners = new Map(),
+    ranges = [];
+  for (const object of occluders) {
+    const range = { count: 0, bounds: new T.Box3(), step: 0 };
+    object.traverse((part) => {
+      if (part.isMesh) owners.set(part, range);
+    });
+  }
   let vertices = 0,
     indices = 0;
   root.traverse((o) => {
@@ -339,10 +361,12 @@ function batch(root, terrain = false) {
       ix = o.geometry.index;
     const count = a.position.count;
     const color = o.material.color;
+    const range = owners.get(o);
     normalMatrix.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < count; i++) {
       const j = base + i;
       v.fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld);
+      if (range) range.bounds.expandByPoint(v);
       n.fromBufferAttribute(a.normal, i).applyMatrix3(normalMatrix).normalize();
       pos.setXYZ(j, v.x, v.y, v.z);
       norm.setXYZ(j, n.x, n.y, n.z);
@@ -350,11 +374,19 @@ function batch(root, terrain = false) {
       if (surfaces && a.surface) surfaces.setXYZ(j, a.surface.getX(i), a.surface.getY(i), a.surface.getZ(i));
     }
     const size = ix?.count ?? count;
+    if (range) {
+      if (!range.count) {
+        range.start = offset;
+        ranges.push(range);
+      }
+      range.count += size;
+    }
     for (let i = 0; i < size; i++) index[offset++] = base + (ix ? ix.getX(i) : i);
     base += count;
   });
   geo.computeBoundingSphere();
   const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }));
+  if (terrain) mesh.userData.occluders = ranges;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -558,14 +590,17 @@ function courseObstacle(g, theme, o) {
   }
 }
 
-export function courseMesh(theme, h) {
+export function courseMesh(theme, h, preview = false) {
   const g = new T.Group(),
     p = looks[theme] || looks.alpine;
-  scenery(g, theme, h);
-  ribbon(g, h, p, { block, shape, round });
+  const occluders = [...scenery(g, theme, h)];
+  ribbon(g, h, p, { block, shape, round, occluders });
   for (const obstacle of h.obstacles)
-    if (!(h.finale?.kind === 'kraken' && obstacle.x === h.finale.x && obstacle.z === h.finale.z))
-      courseObstacle(group(g, 0, sample(h.track, obstacle.z).y, 0), theme, obstacle);
+    if (!(h.finale?.kind === 'kraken' && obstacle.x === h.finale.x && obstacle.z === h.finale.z)) {
+      const prop = group(g, 0, sample(h.track, obstacle.z).y, 0);
+      courseObstacle(prop, theme, obstacle);
+      occluders.push(prop);
+    }
   for (const r of h.ramps || []) {
     const a = -r.width / 2,
       b = -a,
@@ -681,7 +716,7 @@ export function courseMesh(theme, h) {
       0.035,
       0.1,
     );
-  const mesh = batch(g, true);
+  const mesh = batch(g, true, preview ? [] : occluders);
   finishFairway(mesh.material, h);
   const shared = [box, ball, rock, tube, round, taper, peak, ring, pyramid];
   g.traverse((o) => {
@@ -784,8 +819,13 @@ export function animatedWorld(theme, h) {
   };
   const animateRoute = shortcutActor(root, h, batch);
   const animateFinale = finaleActor(root, h);
+  // A route or finale may contain several separate obstacles. A moving
+  // hazard or trick, on the other hand, travels as a unit.
+  const occluders = root.children.flatMap((rig) => rig.children);
+  const propsStart = root.children.length;
   const animateTricks = trickActors(root, h, theme);
   const moveHazard = movingKit(root, h, looks[theme], theme);
+  occluders.push(...root.children.slice(propsStart));
   const cup = cupPlacement(h);
   const green = group(root, cup.x, cup.y, cup.z);
   green.add(cupLiner(cup));
@@ -900,10 +940,11 @@ export function animatedWorld(theme, h) {
   return {
     root,
     cup,
-    update(t, simulationTime = t, subjectZ, player, lift = 0) {
+    occluders,
+    update(t, simulationTime = t, player, lift = 0) {
       animateRoute?.(simulationTime, player);
       animateTricks(simulationTime);
-      moveHazard(simulationTime, subjectZ);
+      moveHazard(simulationTime);
       animateFinale?.(simulationTime);
       stick.visible = lift < 1;
       stick.position.y = lift * 1.72;

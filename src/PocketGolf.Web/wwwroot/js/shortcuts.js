@@ -51,11 +51,11 @@ export function shortcutActor(root, h, batch) {
     m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), v.normalize());
     return m;
   }
-  function face(color, a, b, c, d) {
+  function face(color, a, b, c, d, parent = rig) {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
     geo.computeVertexNormals();
-    return mesh(geo, color);
+    return mesh(geo, color, 0, 0, 0, parent);
   }
   const yAt = (z) => sample(h.track, z).y;
   if (r.variant === 2) return seventhActor(h, r, { rig, box, beam, hoop, mesh, face, bake });
@@ -120,10 +120,12 @@ export function shortcutActor(root, h, batch) {
       const w = shipHalf(r, u);
       face(navy, p(u, -w, r.y - 0.02), p(u, w, r.y - 0.02), p(u, w * 0.52, 0.24), p(u, -w * 0.52, 0.24));
     }
+    // Looking through a sail should not also fade the deck under the ball.
+    const sail = new T.Group();
     const mastX = r.x + r.width * 0.5,
       mastZ = r.kind === 'bow' ? r.nearZ - 0.5 : mid;
-    beam(timber, [mastX, r.y, mastZ], [mastX, r.y + 5.9, mastZ], 0.18);
-    beam(timber, [r.x - r.width * 0.57, r.y + 5.3, mastZ], [mastX + 0.35, r.y + 5.3, mastZ], 0.15);
+    beam(timber, [mastX, r.y, mastZ], [mastX, r.y + 5.9, mastZ], 0.18, sail);
+    beam(timber, [r.x - r.width * 0.57, r.y + 5.3, mastZ], [mastX + 0.35, r.y + 5.3, mastZ], 0.15, sail);
     for (let i = 0; i < 5; i++) {
       const a = r.x - r.width * 0.55 + i * r.width * 0.22,
         b = a + r.width * 0.22;
@@ -133,6 +135,7 @@ export function shortcutActor(root, h, batch) {
         [b, r.y + 5.16, mastZ],
         [b, r.y + 2.55, mastZ + 0.46],
         [a, r.y + 2.55, mastZ + 0.46],
+        sail,
       );
     }
     if (r.kind === 'bow') {
@@ -145,6 +148,8 @@ export function shortcutActor(root, h, batch) {
       }
     }
     bake(rig);
+    bake(sail);
+    rig.add(sail);
     return;
   }
   if (r.kind === 'drawbridge') {
