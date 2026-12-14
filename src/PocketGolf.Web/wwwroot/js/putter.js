@@ -146,6 +146,7 @@ export class Putter {
     );
     this.dashes.frustumCulled = false;
     this.cream = new T.Color('#fffeed');
+    this.dashes.setColorAt(0, this.cream);
     this.ice = new T.Color('#bdffff');
     this.amber = new T.Color('#ffca60');
     const arrow = new T.Shape();

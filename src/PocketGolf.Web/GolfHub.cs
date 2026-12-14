@@ -9,11 +9,12 @@ namespace PocketGolf.Web;
 public sealed class GolfHub(RoomRegistry rooms) : Hub
 {
     private GameAccount Me => Context.User?.ToAccount() ?? throw new HubException("Bitte in MatGame anmelden.");
+    private bool Motion => Context.GetHttpContext()?.Request.Query["frames"].ToString() == "motion1";
     public RoomListing[] List() => rooms.List();
     public RoomSnapshot Create(string courseId, string mode, int botCount, string skin) =>
-        Run(() => rooms.Create(Me, Context.ConnectionId, courseId, mode, botCount, skin));
-    public RoomSnapshot Join(string code, string skin) => Run(() => rooms.Join(Me, Context.ConnectionId, code, skin));
-    public RoomSnapshot Resume(string code) => Run(() => rooms.Resume(Me, Context.ConnectionId, code));
+        Run(() => rooms.Create(Me, Context.ConnectionId, courseId, mode, botCount, skin, Motion));
+    public RoomSnapshot Join(string code, string skin) => Run(() => rooms.Join(Me, Context.ConnectionId, code, skin, Motion));
+    public RoomSnapshot Resume(string code) => Run(() => rooms.Resume(Me, Context.ConnectionId, code, Motion));
     public RoomSnapshot Start() => Run(() => rooms.Act(Context.ConnectionId, (room, id) => room.Start(id)));
     public RoomSnapshot Shoot(double angle, double power) =>
         Run(() => rooms.Act(Context.ConnectionId, (room, id) => room.Shoot(id, angle, power)));
@@ -51,8 +52,13 @@ internal sealed class RoomTicker(RoomRegistry rooms, IHubContext<GolfHub> hub, I
             var frames = rooms.Advance(dt, DateTimeOffset.UtcNow);
             try
             {
-                await Task.WhenAll(frames.Select(frame => hub.Clients.Clients(frame.Connections)
-                    .SendAsync("Frame", frame.State, stoppingToken)));
+                await Task.WhenAll(frames.Select(frame =>
+                {
+                    var clients = hub.Clients.Clients(frame.Connections);
+                    return frame.Motion
+                        ? clients.SendAsync("Motion", MotionFrame.From(frame.State), stoppingToken)
+                        : clients.SendAsync("Frame", frame.State, stoppingToken);
+                }));
             }
             catch (Exception e) when (!stoppingToken.IsCancellationRequested)
             {

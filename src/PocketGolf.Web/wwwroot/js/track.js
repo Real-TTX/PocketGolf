@@ -80,14 +80,13 @@ function edging(sections, p, quad, block, occluder) {
 
 // Build every floor, skirt and rail from the same section endpoints the server collides with.
 export function ribbon(g, h, p, kit) {
-  const { block, shape, round, occluders } = kit,
+  const { block, shape, group, round, occluders } = kit,
     tr = h.track,
     sections = tr.sections;
   // Keep the parts of each obstruction consecutive when the course is baked.
   // Floors, skirts and supporting beams remain opaque behind them.
   function occluder() {
-    const owner = new T.Group();
-    g.add(owner);
+    const owner = group(g, 0, 0, 0);
     occluders.push(owner);
     return owner;
   }
@@ -96,44 +95,41 @@ export function ribbon(g, h, p, kit) {
       to = new T.Vector3(...b),
       mid = from.clone().lerp(to, 0.5);
     const m = block(parent, color, mid.x, mid.y, mid.z, width, height, from.distanceTo(to));
+    m.quaternion ??= new T.Quaternion();
     m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), to.sub(from).normalize());
     return m;
   }
+  // Store every ribbon face in one geometry, including the reverse winding
+  // used on tunnel walls. Each source span retains its color and fade owner.
+  const faces = new T.BufferGeometry();
+  const quads = [];
   function quad(parent, a, b, c, d, color, surface) {
-    const geo = new T.BufferGeometry();
-    geo.setAttribute(
-      'position',
-      new T.Float32BufferAttribute(
-        [...a, ...b, ...c, ...a, ...c, ...d, ...c, ...b, ...a, ...d, ...c, ...a],
-        3,
-      ),
-    );
-    geo.computeVertexNormals();
-    // Floor vertices carry both distances to their side rails. Interpolation also
-    // works through corners where consecutive cross sections differ in width.
-    if (surface) {
-      const [material, start, end] = surface;
-      const left = [material, 0, start],
-        right = [material, start, 0];
-      const farRight = [material, end, 0],
-        farLeft = [material, 0, end];
-      const values = [
-        left,
-        right,
-        farRight,
-        left,
-        farRight,
-        farLeft,
-        farRight,
-        right,
-        left,
-        farLeft,
-        farRight,
-        left,
-      ];
-      geo.setAttribute('surface', new T.Float32BufferAttribute(values.flat(), 3));
+    const part = shape(parent, faces, color, 0, 0, 0, 1, 1, 1);
+    part.firstVertex = quads.length * 12;
+    part.vertexCount = 12;
+    quads.push({ points: [a, b, c, d], surface });
+  }
+  function finish() {
+    const positions = new T.BufferAttribute(new Float32Array(36 * quads.length), 3);
+    const surfaces = new T.BufferAttribute(new Float32Array(36 * quads.length), 3);
+    const corners = [0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0];
+    let index = 0;
+    for (const { points, surface } of quads) {
+      for (const corner of corners) {
+        const [x, y, z] = points[corner];
+        positions.setXYZ(index, x, y, z);
+        // Keep both distances to the rails so the shader follows every bend.
+        if (surface) {
+          const width = corner < 2 ? surface[1] : surface[2];
+          const left = corner === 0 || corner === 3;
+          surfaces.setXYZ(index, surface[0], left ? 0 : width, left ? width : 0);
+        }
+        index++;
+      }
     }
-    shape(parent, geo, color, 0, 0, 0, 1, 1, 1);
+    faces.setAttribute('position', positions);
+    faces.setAttribute('surface', surfaces);
+    faces.computeVertexNormals();
   }
   edging(sections, p, quad, block, occluder);
   const point = (s, side, dy = 0) => [s.x + side * s.half, s.y + dy, s.z];
@@ -214,7 +210,7 @@ export function ribbon(g, h, p, kit) {
   for (const s of [sections[0], sections.at(-1)]) {
     quad(g, point(s, -1), point(s, 1), point(s, 1, -s.y - 0.93), point(s, -1, -s.y - 0.93), p.edge);
   }
-  if (h.tricks?.length) return;
+  if (h.tricks?.length) return finish();
   const lie = tr.lie,
     colors = { sand: '#efce86', moss: '#447957', boost: '#75d2b5', dust: '#a89aa8', ice: '#a6e6f4' };
   const mark = (x, z) => [x, sample(tr, z).y + 0.024, z];
@@ -233,6 +229,7 @@ export function ribbon(g, h, p, kit) {
       for (const side of [-1, 1])
         beam(g, mark(lie.x, z), mark(lie.x + side * lie.width * 0.29, end), '#f8eab9', 0.055);
   }
+  finish();
 }
 
 export function hazardPose(m, time) {

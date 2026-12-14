@@ -83,6 +83,10 @@ Unter `/Admin/PocketGolf` sehen MatGame-Administratoren die Räume und ihre Bele
 
 Die Repositories `MatGame` und `PocketGolf` liegen nebeneinander. Das Spiel ist eine .NET-10-Razor-Klassenbibliothek mit selbst gehostetem Three.js-Client und SignalR. Der Server simuliert Schläge, Kollisionen, Rampen und Bots. Der Browser zeichnet die empfangenen Spielstände. Abgeschlossene Ergebnisse speichert das Modul im PostgreSQL-Schema `pocketgolf`.
 
+Der Browser bereitet in der Lobby die erste Bahn und während der Partie jeweils die nächste vor. Ein Web Worker baut die statische Geometrie auf. Der Browser bereitet die Shader im selben WebGL-Kontext vor, den die Partie nutzt. Fehlt die vorbereitete Bahn oder weichen die Daten vom aktuellen Serverstand ab, baut der Client sie beim Wechsel direkt auf.
+
+Mit `?frames=motion1` am SignalR-Hub meldet ein Client Unterstützung für kompakte Bewegungsdaten an. Sobald alle verbundenen Spieler diese unterstützen, überträgt der Server zwischen vollständigen Spielständen nur die Bewegungs- und Spieldaten. Jede dieser Nachrichten enthält die aktuellen Positionen aller Kugeln. Bei Änderungen der Besetzung, der Bahn oder der abgeschlossenen Ergebnisse und spätestens nach 40 Revisionen folgt ein vollständiger Spielstand.
+
 ```powershell
 # Im PocketGolf-Repository
 dotnet test PocketGolf.slnx -c Release

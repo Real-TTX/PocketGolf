@@ -6,6 +6,7 @@ import { PlanView } from './plan.js';
 import { Swing } from './swing.js';
 import { aimYaw, MouseLook } from './orbit.js';
 import { CameraLock } from './camera-lock.js';
+import { roomStream } from './motion.js';
 import { dropMs, justScored } from './cup.js';
 
 const $ = (id) => document.getElementById(id);
@@ -382,6 +383,8 @@ async function authenticate() {
   accountInfo();
 }
 function clearRoom() {
+  clearTimeout(preloadTimer);
+  view?.next?.dispose();
   releaseMouse();
   audio.reset();
   clearTimeout(scoreTimer);
@@ -411,9 +414,10 @@ function clearRoom() {
   u.searchParams.delete('room');
   history.replaceState(null, '', u);
 }
+const stream = roomStream(() => state, accept);
 async function resume(code) {
   try {
-    accept(await hub.invoke('Resume', code), true);
+    await stream.enter(() => hub.invoke('Resume', code));
   } catch (e) {
     if (String(e.message).includes('HubException:')) clearRoom();
     throw e;
@@ -426,12 +430,11 @@ async function connect() {
     await authenticate();
     if (!hub) {
       hub = new signalR.HubConnectionBuilder()
-        .withUrl('hub')
+        .withUrl('hub?frames=motion1')
         .withAutomaticReconnect([0, 1200, 3000, 6000, 10000, 16000, 20000])
         .build();
-      hub.on('Frame', (s) => {
-        if (state?.code === s.code) accept(s);
-      });
+      hub.on('Frame', stream.push);
+      hub.on('Motion', stream.push);
       hub.onreconnecting(() => {
         connectionLost = true;
         releaseMouse();
@@ -484,14 +487,13 @@ $('createForm').onsubmit = (e) => {
   once('enter', async () => {
     if (!currentCourse()) return;
     await connect();
-    accept(await hub.invoke('Create', currentCourse().id, $('mode').value, botCount, skin), true);
+    await stream.enter(() => hub.invoke('Create', currentCourse().id, $('mode').value, botCount, skin));
   });
 };
 async function join(code) {
   await connect();
-  const frame = await hub.invoke('Join', code.trim().toUpperCase(), skin);
+  await stream.enter(() => hub.invoke('Join', code.trim().toUpperCase(), skin));
   $('dialog').close();
-  accept(frame, true);
 }
 $('joinForm').onsubmit = (e) => {
   e.preventDefault();
@@ -514,6 +516,42 @@ $('browse').onclick = () =>
     }
     showDialog('Offene Lobbys', rows);
   });
+function ensureView() {
+  if (!view) {
+    try {
+      view = new CourseView($('gameCanvas'));
+      cameraLock = new CameraLock(
+        $('gameCanvas'),
+        () => {
+          if (onCourse()) gameMenu();
+        },
+        (fromClick) => {
+          if (!onCourse() || view.overhead) return;
+          if (!fromClick) $('captureMouse').hidden = false;
+          else toast('Mausfang nicht verfügbar. Du kannst im Spielfeld weiter zielen.');
+        },
+      );
+    } catch {
+      const old = $('gameCanvas'),
+        fresh = old.cloneNode(false);
+      old.replaceWith(fresh);
+      bindCanvas(fresh);
+      view = new PlanView(fresh);
+      $('cam').hidden = true;
+      toast('Dein Browser verwendet die Bahnübersicht.');
+    }
+  }
+}
+let preloadTimer;
+function prepareHole(theme, hole, delay) {
+  clearTimeout(preloadTimer);
+  if (!hole) return;
+  // Give the lobby or the new tee its first frame before doing extra work.
+  preloadTimer = setTimeout(() => {
+    ensureView();
+    view.prepare?.(theme, hole, state.players);
+  }, delay);
+}
 function enterMode(target) {
   if (target === previousMode) {
     if (target === 'lobby') refreshClub?.();
@@ -553,6 +591,7 @@ function accept(s, initial = false) {
     theme = c?.theme || s.courseId;
   if (s.phase === 'lobby') {
     enterMode('lobby');
+    if (prior?.code !== s.code || prior.phase !== 'lobby') prepareHole(theme, s.hole, 0);
     $('lobbyMeta').textContent = modeNames[s.mode] + ' · ' + s.holeCount + ' Bahnen';
     $('lobbyCourse').textContent = c?.name || s.courseId;
     $('lobbyImg').src = 'img/' + theme + '.webp';
@@ -579,30 +618,7 @@ function accept(s, initial = false) {
           : '';
   } else if (s.phase === 'playing') {
     enterMode('game');
-    if (!view) {
-      try {
-        view = new CourseView($('gameCanvas'));
-        cameraLock = new CameraLock(
-          $('gameCanvas'),
-          () => {
-            if (onCourse()) gameMenu();
-          },
-          (fromClick) => {
-            if (!onCourse() || view.overhead) return;
-            if (!fromClick) $('captureMouse').hidden = false;
-            else toast('Mausfang nicht verfügbar. Du kannst im Spielfeld weiter zielen.');
-          },
-        );
-      } catch {
-        const old = $('gameCanvas'),
-          fresh = old.cloneNode(false);
-        old.replaceWith(fresh);
-        bindCanvas(fresh);
-        view = new PlanView(fresh);
-        $('cam').hidden = true;
-        toast('Dein Browser verwendet die Bahnübersicht.');
-      }
-    }
+    ensureView();
     const key = s.code + '/' + s.holeIndex;
     if (sceneKey !== key) {
       mouse.reset();
@@ -618,6 +634,7 @@ function accept(s, initial = false) {
       clearTimeout(scoreTimer);
       $('holeScore').hidden = true;
       view.setCourse(theme, s.hole);
+      prepareHole(theme, c?.holes[s.holeIndex + 1], 600);
       const p = golfer() || s.hole.tee;
       const next =
         (s.hole.shortcut && s.hole.ramps[0]?.z < p.z && s.hole.ramps[0]) ||
@@ -644,6 +661,8 @@ function accept(s, initial = false) {
       animation = requestAnimationFrame(tick);
     }
   } else if (s.phase === 'finished') {
+    clearTimeout(preloadTimer);
+    view?.next?.dispose();
     releaseMouse();
     // The final putt and the final scoreboard arrive in one server snapshot.
     // Keep drawing the cup celebration before covering it with the result.

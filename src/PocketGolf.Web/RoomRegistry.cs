@@ -7,7 +7,7 @@ using PocketGolf.Web.Game;
 namespace PocketGolf.Web;
 
 public sealed record RoomListing(string Code, string CourseId, string Mode, int Players, int MaxPlayers, string Phase);
-internal sealed record Frame(string[] Connections, RoomSnapshot State);
+internal sealed record Frame(string[] Connections, RoomSnapshot State, bool Motion);
 internal sealed record Score(long AccountId, int Strokes, bool Won);
 internal sealed record RoundResult(Guid Round, string Course, Score[] Scores);
 
@@ -21,6 +21,7 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
         public RoomSnapshot State = room.Snapshot();
         public readonly Dictionary<long, Seat> Seats = [];
         public long SentRevision = -1;
+        public RoomSnapshot? LastFull;
     }
 
     private sealed class Seat(long accountId, Table table)
@@ -29,6 +30,7 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
         public readonly long AccountId = accountId;
         public string Id => AccountId.ToString(CultureInfo.InvariantCulture);
         public string? Connection;
+        public bool Motion;
         public DateTimeOffset? Expires;
     }
 
@@ -54,7 +56,7 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
         lock (gate) return new(connections.Count, tables.Values.Count(t => t.State.Phase == "playing"));
     }
 
-    public RoomSnapshot Create(GameAccount me, string connection, string course, string mode, int bots, string skin)
+    public RoomSnapshot Create(GameAccount me, string connection, string course, string mode, int bots, string skin, bool motion = false)
     {
         lock (gate)
         {
@@ -69,31 +71,31 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
             do { code = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6); }
             while (tables.ContainsKey(code));
             var table = new Table(new GameRoom(code, course, mode, bots, limits.MaxPlayers));
-            var state = AddPlayer(table, me, connection, skin);
+            var state = AddPlayer(table, me, connection, skin, motion);
             tables.Add(code, table);
             return state;
         }
     }
 
-    public RoomSnapshot Join(GameAccount me, string connection, string code, string skin)
+    public RoomSnapshot Join(GameAccount me, string connection, string code, string skin, bool motion = false)
     {
         lock (gate)
         {
             CheckFree(me.Id);
             if (!tables.TryGetValue(code?.Trim() ?? "", out var table))
                 throw new InvalidOperationException("Diesen Raum gibt es nicht mehr.");
-            return AddPlayer(table, me, connection, skin);
+            return AddPlayer(table, me, connection, skin, motion);
         }
     }
 
-    public RoomSnapshot Resume(GameAccount me, string connection, string code)
+    public RoomSnapshot Resume(GameAccount me, string connection, string code, bool motion = false)
     {
         lock (gate)
         {
             if (!accounts.TryGetValue(me.Id, out var seat)
                 || !string.Equals(seat.Table.State.Code, code?.Trim(), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Dein Platz in diesem Raum ist abgelaufen.");
-            Bind(seat, connection);
+            Bind(seat, connection, motion);
             return seat.Table.State;
         }
     }
@@ -139,7 +141,13 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
                 if (table.State.Revision == table.SentRevision) continue;
                 table.SentRevision = table.State.Revision;
                 var targets = table.Seats.Values.Select(s => s.Connection).OfType<string>().ToArray();
-                if (targets.Length > 0) frames.Add(new(targets, table.State));
+                if (targets.Length == 0) continue;
+                // Broadcast once for the room. One connected legacy player keeps
+                // everyone on full frames, including after a transport replacement.
+                bool motion = MotionFrame.CanReuse(table.LastFull, table.State)
+                    && table.Seats.Values.All(seat => seat.Connection == null || seat.Motion);
+                if (!motion) table.LastFull = table.State;
+                frames.Add(new(targets, table.State, motion));
             }
             return frames;
         }
@@ -159,20 +167,22 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
         if (accounts.ContainsKey(account)) throw new InvalidOperationException("Du hast bereits einen Platz. Verlasse zuerst den anderen Raum.");
     }
 
-    private RoomSnapshot AddPlayer(Table table, GameAccount me, string connection, string skin)
+    private RoomSnapshot AddPlayer(Table table, GameAccount me, string connection, string skin, bool motion)
     {
         var seat = new Seat(me.Id, table);
         table.State = table.Game.Join(seat.Id, me.Name, skin);
         table.Seats.Add(me.Id, seat);
         accounts.Add(me.Id, seat);
-        Bind(seat, connection);
+        Bind(seat, connection, motion);
         return table.State;
     }
 
-    private void Bind(Seat seat, string connection)
+    private void Bind(Seat seat, string connection, bool motion)
     {
         if (seat.Connection is not null) connections.Remove(seat.Connection);
         seat.Connection = connection;
+        seat.Motion = motion;
+        seat.Table.LastFull = null;
         seat.Expires = null;
         connections[connection] = seat;
     }

@@ -62,6 +62,8 @@ export class Feedback {
     this.direction = new T.Vector3();
     this.spray = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial(), 112);
     this.spray.frustumCulled = false;
+    // Compile the colored variant before the first shot.
+    this.spray.setColorAt(0, new T.Color());
     this.spray.count = 0;
     scene.add(this.spray);
   }

@@ -6,6 +6,7 @@ import { Feedback, contacts, renderLag } from './feedback.js';
 import { Orbit } from './orbit.js';
 import { CameraFades } from './sightline.js';
 import { RenderBudget } from './render-budget.js';
+import { NextHole } from './preload.js';
 import { sample } from './track.js';
 import { ballRadius, dropMs, justScored, sinkEndMs, startSink, sampleSink } from './cup.js';
 
@@ -153,7 +154,11 @@ function contactShadow() {
   ctx.fillRect(0, 0, 64, 64);
   return new T.CanvasTexture(c);
 }
-const shadowTexture = contactShadow();
+const shadowMaterial = new T.MeshBasicMaterial({
+  map: contactShadow(),
+  transparent: true,
+  depthWrite: false,
+});
 function makeBall(id) {
   const root = new T.Group(),
     s = skins[id] || skins.classic;
@@ -168,10 +173,7 @@ function makeBall(id) {
   aura.visible = false;
   root.add(aura);
   mesh.userData.phaseAura = aura;
-  const shadow = new T.Mesh(
-    diskGeometry,
-    new T.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false }),
-  );
+  const shadow = new T.Mesh(diskGeometry, shadowMaterial.clone());
   shadow.scale.set(0.4, 0.26, 1);
   shadow.position.set(0.085, 0.021, 0.075);
   shadow.rotation.x = -Math.PI / 2;
@@ -236,6 +238,7 @@ export class CourseView {
       powerPreference: preview ? 'low-power' : 'high-performance',
     });
     this.budget = new RenderBudget(preview);
+    if (!preview) this.next = new NextHole();
     this.renderer.shadowMap.autoUpdate = false;
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(43, 1, 0.08, 230);
@@ -250,7 +253,37 @@ export class CourseView {
     this.target = new T.Vector3();
     this.lastTime = performance.now();
   }
+  prepare(theme, hole, players = []) {
+    if (!this.next) return;
+    // Start the shaders for the club, aim line and shot effects in the lobby,
+    // while the worker is still assembling the course.
+    if (!this.h) {
+      this.light.set(theme);
+      this.renderer.compile(this.scene, this.camera);
+    }
+    return this.next.prepare(theme, hole, async ({ terrain, actors }) => {
+      const group = new T.Group();
+      group.add(terrain, actors.root, new T.Mesh(diskGeometry, shadowMaterial));
+      const styles = new Set(players.map((p) => p.skin));
+      if (!styles.size) styles.add('classic');
+      for (const id of styles) group.add(new T.Mesh(ballGeometry, ballMaterial(id)));
+      // Use the active scene's lights and fog. Neither the scene nor the
+      // camera is switched until the server actually starts this hole.
+      await this.renderer.compileAsync(group, this.camera, this.scene);
+      // Only the first lobby has a hidden, unused canvas. Prime the depth
+      // programs and GPU buffers here. Never render over a running game.
+      if (this.h || this.next.spare?.terrain !== terrain) return;
+      this.scene.add(group);
+      try {
+        this.renderer.shadowMap.needsUpdate = true;
+        this.renderer.render(this.scene, this.camera);
+      } finally {
+        this.scene.remove(group);
+      }
+    });
+  }
   setCourse(theme, h) {
+    const prepared = this.next?.take(theme, h);
     this.budget.reset();
     this.state = null;
     this.fades?.dispose();
@@ -258,7 +291,7 @@ export class CourseView {
       this.scene.remove(this.actors.root);
       this.actors.dispose();
     }
-    this.actors = animatedWorld(theme, h);
+    this.actors = prepared?.actors ?? animatedWorld(theme, h);
     this.flagLift = 0;
     this.scene.add(this.actors.root);
     if (this.terrain) {
@@ -266,7 +299,7 @@ export class CourseView {
       this.terrain.geometry.dispose();
       this.terrain.material.dispose();
     }
-    this.terrain = courseMesh(theme, h, this.preview, this.actors.staticProps);
+    this.terrain = prepared?.terrain ?? courseMesh(theme, h, this.preview, this.actors.staticProps);
     if (!this.preview) this.fades = new CameraFades(this.terrain, this.actors);
     this.scene.add(this.terrain);
     this.h = h;
@@ -694,6 +727,7 @@ export class CourseView {
     this.snapCamera = false;
   }
   dispose() {
+    this.next?.dispose();
     this.fades?.dispose();
     this.light.dispose();
     this.putter.dispose();

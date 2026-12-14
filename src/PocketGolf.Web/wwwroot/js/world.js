@@ -100,8 +100,50 @@ function substance(color) {
     materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.88, flatShading: true }));
   return materials.get(color);
 }
+
+// Static scenery never needs individual render objects. Keep just the local
+// transforms and the order in which the source shapes enter the terrain.
+class Placement {
+  constructor(geometry, material) {
+    this.geometry = geometry;
+    this.material = material;
+    this.isMesh = !!geometry;
+    this.position = new T.Vector3();
+    this.rotation = new T.Euler();
+    this.scale = new T.Vector3(1, 1, 1);
+    this.matrixWorld = new T.Matrix4();
+    this.children = [];
+  }
+  add(part) {
+    this.children.push(part);
+  }
+  traverse(visit) {
+    visit(this);
+    for (const part of this.children) part.traverse(visit);
+  }
+  updateMatrixWorld() {
+    this.bake(null, new T.Quaternion());
+  }
+  bake(parent, rotation) {
+    this.matrixWorld.compose(
+      this.position,
+      this.quaternion || rotation.setFromEuler(this.rotation),
+      this.scale,
+    );
+    if (parent) this.matrixWorld.premultiply(parent);
+    for (const child of this.children) {
+      if (child instanceof Placement) child.bake(this.matrixWorld, rotation);
+      // The fixed parts of animated rigs are already in world space.
+      else child.updateMatrixWorld(true);
+    }
+  }
+}
+
 function shape(parent, geometry, color, x, y, z, w, h, d, yaw = 0) {
-  const obj = new T.Mesh(geometry, substance(color));
+  const obj =
+    parent instanceof Placement
+      ? new Placement(geometry, substance(color))
+      : new T.Mesh(geometry, substance(color));
   obj.position.set(x, y, z);
   obj.scale.set(w, h, d);
   obj.rotation.y = yaw;
@@ -112,7 +154,7 @@ function block(g, c, x, y, z, w, h, d, yaw = 0) {
   return shape(g, box, c, x, y, z, w, h, d, yaw);
 }
 function group(g, x, y, z, scale = 1, yaw = 0) {
-  const p = new T.Group();
+  const p = g instanceof Placement ? new Placement() : new T.Group();
   g.add(p);
   p.position.set(x, y, z);
   p.scale.setScalar(scale);
@@ -333,7 +375,7 @@ function batch(root, terrain = false, occluders = []) {
     indices = 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const count = o.geometry.attributes.position.count;
+    const count = o.vertexCount ?? o.geometry.attributes.position.count;
     vertices += count;
     indices += o.geometry.index?.count ?? count;
   });
@@ -361,21 +403,24 @@ function batch(root, terrain = false, occluders = []) {
     if (!o.isMesh) return;
     const a = o.geometry.attributes,
       ix = o.geometry.index;
-    const count = a.position.count;
+    const count = o.vertexCount ?? a.position.count;
+    const first = o.firstVertex ?? 0;
     const color = o.material.color;
     const range = owners.get(o);
     const bounds = parts && new T.Box3();
     normalMatrix.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < count; i++) {
       const j = base + i;
-      v.fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld);
+      const source = first + i;
+      v.fromBufferAttribute(a.position, source).applyMatrix4(o.matrixWorld);
       if (range) range.bounds.expandByPoint(v);
       if (bounds) bounds.expandByPoint(v);
-      n.fromBufferAttribute(a.normal, i).applyMatrix3(normalMatrix).normalize();
+      n.fromBufferAttribute(a.normal, source).applyMatrix3(normalMatrix).normalize();
       pos.setXYZ(j, v.x, v.y, v.z);
       norm.setXYZ(j, n.x, n.y, n.z);
       col.setXYZ(j, color.r, color.g, color.b);
-      if (surfaces && a.surface) surfaces.setXYZ(j, a.surface.getX(i), a.surface.getY(i), a.surface.getZ(i));
+      if (surfaces && a.surface)
+        surfaces.setXYZ(j, a.surface.getX(source), a.surface.getY(source), a.surface.getZ(source));
     }
     const size = ix?.count ?? count;
     if (parts) parts.push({ start: offset, count: size, bounds });
@@ -391,15 +436,17 @@ function batch(root, terrain = false, occluders = []) {
   });
   geo.computeBoundingSphere();
   if (parts?.length > 1) geo.userData.parts = parts;
-  const mesh = new T.Mesh(
-    geo,
-    terrain
-      ? new T.MeshLambertMaterial({ vertexColors: true })
-      : new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
-  );
-  if (terrain) mesh.userData.occluders = ranges;
+  if (terrain) return terrainMesh(geo, ranges);
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  return mesh;
+}
+
+export function terrainMesh(geometry, ranges) {
+  const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial({ vertexColors: true }));
+  mesh.userData.occluders = ranges;
+  mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
 // Dress the exact server collision shape. Details sit on its surface, so a bank shot
@@ -602,10 +649,10 @@ function courseObstacle(g, theme, o) {
 }
 
 export function courseMesh(theme, h, preview = false, staticProps) {
-  const g = new T.Group(),
+  const g = new Placement(),
     p = looks[theme] || looks.alpine;
   const occluders = [];
-  ribbon(g, h, p, { block, shape, round, occluders });
+  ribbon(g, h, p, { block, shape, group, round, occluders });
   for (const obstacle of h.obstacles)
     if (!(h.finale?.kind === 'kraken' && obstacle.x === h.finale.x && obstacle.z === h.finale.z)) {
       const prop = group(g, 0, sample(h.track, obstacle.z).y, 0);
@@ -737,9 +784,12 @@ export function courseMesh(theme, h, preview = false, staticProps) {
   if (theme !== 'harbor') block(g, p.land, 0, -1.7, 0, 210, 1.5, 210);
   const mesh = batch(g, true, preview ? [] : occluders);
   finishFairway(mesh.material, h);
-  const shared = [box, ball, rock, tube, round, taper, peak, ring, pyramid];
+  const shared = new Set([box, ball, rock, tube, round, taper, peak, ring, pyramid]);
   g.traverse((o) => {
-    if (o.isMesh && !shared.includes(o.geometry)) o.geometry.dispose();
+    if (o.isMesh && !shared.has(o.geometry)) {
+      shared.add(o.geometry);
+      o.geometry.dispose();
+    }
   });
   staticProps?.removeFromParent().clear();
   return mesh;
@@ -863,9 +913,29 @@ function batchJoint(joint) {
   }
 }
 
+// The terrain worker needs the exact same fixed props as the local builder.
+// The moving joints stay on the main thread with their simulation callbacks.
+export function courseRigs(h) {
+  const root = new T.Group();
+  const animateRoute = shortcutActor(root, h, batch);
+  const animateFinale = finaleActor(root, h);
+  const staticProps = new T.Group();
+  for (const rig of root.children) {
+    for (const part of [...rig.children]) {
+      if (
+        part.geometry?.type === 'BoxGeometry' &&
+        !part.userData.animated &&
+        !part.material.emissive.getHex()
+      )
+        staticProps.attach(part);
+    }
+  }
+  return { root, staticProps, animateRoute, animateFinale };
+}
+
 export function animatedWorld(theme, h) {
-  const root = new T.Group(),
-    actors = [],
+  const { root, staticProps, animateRoute, animateFinale } = courseRigs(h);
+  const actors = [],
     l = h.length / 2,
     w = h.width / 2;
   const add = (model, move) => {
@@ -881,21 +951,6 @@ export function animatedWorld(theme, h) {
     piece.updateMatrix();
     instances.push({ model, piece, move });
   };
-  const animateRoute = shortcutActor(root, h, batch);
-  const animateFinale = finaleActor(root, h);
-  // Fixed studs, gantries and struts have no moving parent. Bake them with
-  // the terrain, keeping individual bounds for the camera and club tests.
-  const staticProps = new T.Group();
-  for (const rig of root.children) {
-    for (const part of [...rig.children]) {
-      if (
-        part.geometry?.type === 'BoxGeometry' &&
-        !part.userData.animated &&
-        !part.material.emissive.getHex()
-      )
-        staticProps.attach(part);
-    }
-  }
   // A route or finale may contain several separate obstacles. A moving
   // hazard or trick, on the other hand, travels as a unit.
   const occluders = root.children.flatMap((rig) => rig.children);
