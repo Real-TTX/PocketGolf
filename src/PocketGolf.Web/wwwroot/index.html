@@ -135,7 +135,7 @@
     <section id="game" hidden aria-label="Golfbahn" tabindex="-1">
       <canvas
         id="gameCanvas"
-        aria-label="3D-Minigolfbahn. Die Kamera übernimmt die Maus automatisch. Zum Drehen und Zielen die Maus bewegen. Mit dem Mausrad zoomen. Esc öffnet das Spielmenü und gibt die Maus frei. Für den Schlag die linke Maustaste halten, nach unten ausholen und nach oben schlagen. Je schneller, desto stärker. Auf dem Touchscreen zum Zielen seitlich wischen. Mit der Tastatur per Pfeiltasten zielen, im Stand Leertaste halten und loslassen. Beim Rollen mit Leertaste springen. J für einen Lupfer."
+        aria-label="3D-Minigolfbahn. Die Kamera übernimmt die Maus automatisch. Zum Drehen und Zielen die Maus bewegen. Mit dem Mausrad zoomen. Esc öffnet das Spielmenü und gibt die Maus frei. Für den Schlag die linke Maustaste halten, nach unten ausholen und nach oben schlagen. Je schneller, desto stärker. Auch beim Ausholen kannst du mit Maus oder Finger seitlich zielen. Mit der Tastatur per Pfeiltasten zielen, im Stand Leertaste halten und loslassen. Beim Rollen mit Leertaste springen. J für einen Lupfer."
       ></canvas>
       <button id="captureMouse" type="button" hidden>Zum Steuern ins Spielfeld klicken</button>
       <div id="holeScore" role="status" hidden></div>
@@ -192,7 +192,7 @@
               </svg>
               <b id="shootText">Schlag aufladen</b>
             </span>
-            <span class="gesture-tip" aria-hidden="true">Auf der Bahn <i>↓</i> zurück <i>↑</i> vor</span>
+            <span class="gesture-tip" aria-hidden="true"><i>↓</i> zurück <i>↔</i> zielen <i>↑</i> vor</span>
             <span class="meter" aria-hidden="true"><i id="powerBar"></i></span>
           </button>
           <button id="right" type="button" class="aimBtn" aria-label="Nach rechts zielen">
@@ -226,6 +226,7 @@
               <kbd>↓</kbd> zurück
               <kbd>↑</kbd> vor
             </span>
+            <span class="aim-hint"><kbd>↔</kbd> Seitlich nachzielen</span>
             <span class="speed-hint">Schneller vorziehen für mehr Kraft</span>
             <span class="space-hint"><kbd>Leertaste</kbd> Beim Rollen springen</span>
             <span class="menu-hint"><kbd>Esc</kbd> Spielmenü</span>

@@ -98,15 +98,72 @@ test('duplicate timestamps remain finite with coalesced inputs', () => {
   assert.equal(s.move(pointer(0, 23)), 1);
 });
 
-test('mouse heading locks on press, even before the backswing starts', () => {
-  const mouse = (y, t, x) => ({ ...pointer(y, t, x), pointerType: 'mouse' });
+const mouse = (y, t, x) => ({ ...pointer(y, t, x), pointerType: 'mouse' });
+
+test('holding the mouse turns before and during the pull, keeping the final heading at impact', () => {
   const s = new Swing(mouse(0, 0, 0), 0.3, 800, true);
-  s.move(mouse(0, 40, 86));
-  assert.equal(s.angle, 0.3);
+  s.move(mouse(0, 40, 80));
+  assert.equal(s.angle, 0.7);
   assert.equal(s.armed, false);
-  s.move(mouse(80, 90, 120));
+  s.move(mouse(80, 90, 80));
   assert.ok(s.armed);
-  assert.equal(s.move(mouse(-10, 140, -35)), 1);
+  const pull = s.pull;
+  assert.equal(s.move(mouse(80, 1400, 140)), undefined);
+  assert.equal(s.angle, 1);
+  assert.equal(s.pull, pull);
+  assert.equal(s.preview(1400), 0);
+  assert.equal(s.move(mouse(-10, 1450, 140)), 1);
+  assert.equal(s.move(mouse(-30, 1460, 40)), undefined);
+  assert.equal(s.angle, 1);
+});
+
+test('a sideways turn with minor vertical drift cannot cause contact or alter power', () => {
+  const s = new Swing(mouse(0, 0, 0), 0, 800, true);
+  s.move(mouse(50, 50, 0));
+  const pull = s.pull;
+  for (let i = 1; i <= 20; i++) {
+    assert.equal(s.move(mouse(50 - i * 3, 50 + i * 10, i * 15)), undefined);
+    assert.equal(s.pull, pull);
+    assert.equal(s.speed, 0);
+  }
+  assert.ok(Math.abs(s.angle - 1.5) < 1e-9);
+  assert.equal(s.move(mouse(-60, 350, 300)), stroke(50, 100, 1));
+});
+
+test('under pointer lock horizontal motion turns the held club without adding speed', () => {
+  const step = (movementX, movementY, t) => ({ ...mouse(300, t, 300), movementX, movementY });
+  const s = new Swing(step(0, 0, 0), 0, 800, true, true);
+  s.move(step(0, 100, 50));
+  const pull = s.pull;
+  for (let i = 1; i <= 40; i++) assert.equal(s.move(step(-40, 0, 50 + 10 * i)), undefined);
+  assert.ok(Math.abs(s.angle + 8) < 1e-9);
+  assert.equal(s.pull, pull);
+  s.move(step(0, -50, 500));
+  const speed = s.speed;
+  assert.equal(s.move(step(100, 0, 510)), undefined);
+  assert.equal(s.speed, speed);
+  assert.equal(s.move(step(0, -50, 550)), stroke(100, 100, 2));
+  assert.ok(Math.abs(s.angle + 7.5) < 1e-9);
+});
+
+test('keyboard nudges remain part of the shot after further pointer motion', () => {
+  const s = new Swing(mouse(0, 0, 0), 0.3, 800, true);
+  s.turn(-0.2);
+  s.move(mouse(90, 90, 0));
+  s.turn(0.5);
+  s.move(mouse(90, 110, 30));
+  assert.equal(s.move(mouse(0, 150, 30)), 1);
+  assert.ok(Math.abs(s.angle - 0.75) < 1e-9);
+});
+
+test('touch can turn while held, without steering on a slightly diagonal forward swipe', () => {
+  const s = new Swing(pointer(0, 0), 0, 800, true);
+  s.move(pointer(120, 90, 3));
+  const pull = s.pull;
+  s.move(pointer(120, 180, 53));
+  assert.equal(s.pull, pull);
+  assert.equal(s.angle, 0.3);
+  assert.equal(s.move(pointer(0, 210, 63)), 1);
   assert.equal(s.angle, 0.3);
 });
 

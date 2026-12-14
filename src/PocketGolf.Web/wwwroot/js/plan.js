@@ -199,7 +199,8 @@ export class PlanView {
       const point = sampleSink(sink.path, elapsed);
       if (!point.visible) continue;
       const depth = this.cup.y + this.cup.slope * (point.z - z) - point.y;
-      const scale = 1 - Math.min(1, Math.max(0, depth / (2 * ballRadius)));
+      const scale = 1 - Math.min(1, Math.max(-0.15, depth / (2 * ballRadius)));
+      if (depth < -0.02) circle(point.x + 0.12, point.z + 0.18, 0.34, '#102e3266');
       circle(point.x, point.z, 0.34 * scale, sink.color);
     }
   }

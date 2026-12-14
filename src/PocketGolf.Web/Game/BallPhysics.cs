@@ -66,11 +66,12 @@ internal static class BallPhysics
             SeventhHolePhysics.Field(hole, ball, time, dt);
             var beforeImpact = ball.Impact;
             Move(hole, ball, dt, time, onBridge);
+            if (ball.Holed) continue;
             if (ball.Impact != beforeImpact && ball.Impact?.Kind == "reset") continue;
             TrickPhysics.Enter(hole, ball, previous, time);
             ShortcutPhysics.Enter(hole, ball, previous);
             FinalePhysics.Cross(hole, ball, previous);
-            Capture(hole, ball);
+            CupPhysics.Roll(hole, ball);
         }
 
         for (var i = 0; i < players.Count; i++)
@@ -99,7 +100,7 @@ internal static class BallPhysics
             Track.Rails(hole, ball);
             // Mechanical bumpers can add energy. Keep their fastest kicks within one radius per step.
             if (ball.Velocity.LengthSquared() > 30 * 30) ball.Velocity = Vector2.Normalize(ball.Velocity) * 30;
-            Capture(hole, ball);
+            CupPhysics.Roll(hole, ball);
         }
     }
 
@@ -170,8 +171,9 @@ internal static class BallPhysics
                     Recover(hole, ball, time);
                 return;
             }
-            if (ball.Height <= support)
+            if (ball.Height <= support && !CupPhysics.OverOpening(hole, ball, support))
                 Land(hole, ball, support, drag, time);
+            if (ball.Holed) return;
         }
         else
             ball.Height = support;
@@ -334,17 +336,6 @@ internal static class BallPhysics
             if (ball.Height >= Track.Floor(hole, ball.Position.Y) + RampHeight(ramp, ball.Position.Y) - .015f) continue;
             BounceBox(ball, new(ramp.X, ramp.Z), new(ramp.Width * .5f, ramp.Depth * .5f));
         }
-    }
-
-    private static void Capture(Hole hole, Golfer ball)
-    {
-        var cup = new Vector2(hole.Cup.X, hole.Cup.Z);
-        if (ball.Airborne || ball.Height > Track.Floor(hole, ball.Position.Y) + .02f ||
-            Vector2.DistanceSquared(cup, ball.Position) > hole.CupRadius * hole.CupRadius ||
-            ball.Velocity.LengthSquared() > 5 * 5) return;
-        ball.Position = cup;
-        ball.Velocity = Vector2.Zero;
-        ball.Holed = true;
     }
 
     private static void BounceObstacle(Hole hole, Golfer ball, Obstacle obstacle)

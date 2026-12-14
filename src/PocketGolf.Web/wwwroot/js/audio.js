@@ -186,7 +186,7 @@ export function createAudio() {
 
   function cup(strokes, par) {
     const drop = dropMs / 1000;
-    play('rim', 0.17, 1.21, 0.157);
+    play('rim', 0.23, 1.21, 0.102);
     play('rim', 0.41, 0.87, drop);
     play('rail', 0.23, 1.44, drop + 0.025);
     play('rim', 0.15, 0.71, drop + 0.155);
@@ -206,6 +206,10 @@ export function createAudio() {
         break;
       case 'rail':
         play('rail', volume * (0.11 + 0.42 * power), pitch * (1.15 - 0.27 * power), delay);
+        break;
+      case 'rim':
+        play('rim', volume * (0.24 + 0.34 * power), 1.26 - 0.22 * power, delay);
+        play('land', volume * 0.17 * power, 1.3, delay + 0.018);
         break;
       case 'launch':
         play('launch', volume * (0.12 + 0.32 * power), 0.83 + 0.38 * power, delay);

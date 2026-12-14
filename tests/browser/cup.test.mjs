@@ -45,6 +45,17 @@ test('the first frame matches the rendered ball and a straight putt clears the l
   }
 });
 
+test('only a firm rolling putt hops at the rim before dropping into the cup', () => {
+  const firm = startSink(cup, approach, { ...approach, vz: -4.8 });
+  const soft = startSink(cup, approach, { ...approach, vz: -0.4 });
+  const chip = startSink(cup, { ...approach, y: 0.3 }, approach);
+  near(sampleSink(firm, firm.approachMs).y, 0);
+  assert.ok(sampleSink(firm, 180).y > 0.08);
+  near(sampleSink(firm, dropMs).y, -cupDepth);
+  near(soft.hop, 0);
+  near(chip.hop, 0);
+});
+
 test('glancing putts curl in opposite directions and do not depend on frame rate', () => {
   const shot = (side) => startSink(cup, { ...approach, x: cup.x + side * 0.46 }, approach);
   const a = shot(1),

@@ -2,6 +2,7 @@ import * as T from '../lib/three/three.module.js';
 import { sample } from './track.js';
 import { blocked, firstContact } from './aim.js';
 import { bridgeAngle } from './shortcuts.js';
+import { PutterSweep } from './putter-sweep.js';
 
 const clamp = T.MathUtils.clamp;
 const tau = Math.PI * 2;
@@ -65,7 +66,7 @@ function club() {
     curveSegments: 6,
   });
   blade.rotateX(Math.PI / 2);
-  part(blade, graphite, 0, 0.285, 0);
+  const face = part(blade, graphite, 0, 0.285, 0);
   bar(chrome, 0, 0.205, -0.13, 1.04, 0.18, 0.065);
   bar(stripe, 0, 0.329, 0.065, 0.037, 0.008, 0.36);
   for (const sign of [-1, 1]) {
@@ -75,6 +76,8 @@ function club() {
     weight.receiveShadow = true;
     bar(stripe, sign * 0.17, 0.326, 0.047, 0.012, 0.007, 0.21);
   }
+  // Measure the blade and its inserts before adding the much longer shaft.
+  const sweep = new PutterSweep(new T.Box3().setFromObject(model));
   const axis = new T.Vector3(0.83, 0.58, 0.12).normalize();
   const start = new T.Vector3(0.474, 0.26, 0.014);
   function shaft(from, to, r1, r2, material) {
@@ -88,13 +91,38 @@ function club() {
   shaft(2.77, 3.8, 0.07, 0.085, graphite);
   shaft(2.78, 2.84, 0.075, 0.075, stripe);
   shaft(3.78, 3.82, 0.086, 0.086, chrome);
-  return model;
+  // Keep the club ahead of the camera's transparent rail depth pass. Draw
+  // its nearest surface only, so the weights and shaft don't stack opacity.
+  const depth = model.clone();
+  const depthMaterial = new T.MeshBasicMaterial({ transparent: true, colorWrite: false });
+  depth.renderOrder = -2;
+  for (const mesh of depth.children) {
+    mesh.material = depthMaterial;
+    mesh.castShadow = false;
+  }
+  model.renderOrder = -1;
+  depth.visible = false;
+  model.add(depth);
+  // When the blade is entirely inside a solid, leave a faint silhouette.
+  const hint = new T.Mesh(
+    blade,
+    new T.MeshBasicMaterial({
+      color: '#d8ffaf',
+      transparent: true,
+      depthFunc: T.GreaterDepth,
+      depthWrite: false,
+    }),
+  );
+  hint.visible = false;
+  face.add(hint);
+  return { model, sweep, depth, hint, materials: [graphite, chrome, stripe] };
 }
 
 export class Putter {
   constructor(scene) {
     this.root = new T.Group();
-    this.head = club();
+    this.club = club();
+    this.head = this.club.model;
     this.root.add(this.head);
     this.guide = new T.Group();
     this.ring = new T.Mesh(
@@ -148,7 +176,23 @@ export class Putter {
   reset() {
     this.released = null;
     this.pull = 0;
+    this.club.sweep.reset();
+    this.setFade(0);
     this.root.visible = this.guide.visible = false;
+  }
+  setFade(fade) {
+    const { materials, depth, hint } = this.club;
+    depth.visible = fade > 0;
+    hint.visible = fade > 0 && this.head.position.z > 0.6;
+    hint.material.opacity = 0.18 * fade;
+    for (const material of materials) {
+      if (material.transparent !== depth.visible) {
+        material.transparent = depth.visible;
+        material.needsUpdate = true;
+      }
+      material.opacity = 1 - 0.65 * fade;
+    }
+    this.fade = fade;
   }
   strike(now, strength = 1, swing = false) {
     if (!this.root.visible) return;
@@ -206,6 +250,18 @@ export class Putter {
     this.dashes.instanceMatrix.needsUpdate = true;
   }
   update(view, own, dt, now, time) {
+    const visible = this.root.visible;
+    this.pose(view, own, dt, now, time);
+    if (!this.root.visible || !view.fades) {
+      this.club.sweep.reset();
+      if (this.fade) this.setFade(0);
+      return;
+    }
+    const blocked = this.club.sweep.blocked(this.root, this.head, view.fades);
+    const delta = blocked ? dt / 0.075 : -dt / 0.16;
+    this.setFade(!visible || view.reduced ? Number(blocked) : clamp(this.fade + delta, 0, 1));
+  }
+  pose(view, own, dt, now, time) {
     const swing = this.released != null && now - this.released < this.duration;
     this.guide.visible = !!(own?.root.visible && view.enabled && !swing);
     this.root.visible = !view.overhead && !!own && (swing || this.guide.visible);
@@ -288,13 +344,16 @@ export class Putter {
     this.tip.material.color.set(outgoing ? '#ffca60' : power ? '#e3ff69' : '#fffde5');
   }
   dispose() {
+    // The depth and silhouette passes share the original geometries.
+    const resources = new Set();
     this.dashes.dispose();
     for (const g of [this.root, this.guide])
       g.traverse((m) => {
         if (m.isMesh) {
-          m.geometry.dispose();
-          m.material.dispose();
+          resources.add(m.geometry);
+          resources.add(m.material);
         }
       });
+    for (const resource of resources) resource.dispose();
   }
 }

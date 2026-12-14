@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MouseLook, Orbit } from '../../src/PocketGolf.Web/wwwroot/js/orbit.js';
+import { aimYaw, MouseLook, Orbit } from '../../src/PocketGolf.Web/wwwroot/js/orbit.js';
 
 function approximately(a, b) {
   assert.ok(Math.abs(a - b) < 1e-6, `${a} vs ${b}`);
@@ -33,6 +33,15 @@ test('pointer lock takes relative input for multiple full revolutions', () => {
   }
   assert.ok(yaw > 4 * Math.PI);
   approximately(yaw, 16.5);
+});
+
+test('button drags aim at mouse or touch sensitivity and respect repositioning modifiers', () => {
+  const look = new MouseLook();
+  const mouse = { pointerType: 'mouse', movementX: 80, movementY: 0 };
+  approximately(aimYaw(mouse, 80), look.move(mouse, true).yaw);
+  approximately(aimYaw({ pointerType: 'touch' }, 80), 0.48);
+  for (const key of ['shiftKey', 'altKey', 'ctrlKey', 'metaKey'])
+    assert.equal(aimYaw({ ...mouse, [key]: true }, 80), 0);
 });
 
 test('wheel zoom is reversible, respects deltaMode and saturates at both limits', () => {

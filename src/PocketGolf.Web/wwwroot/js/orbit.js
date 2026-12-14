@@ -1,5 +1,12 @@
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+// Keep the same sensitivity when switching between looking, aiming the club
+// and holding the charge button. Shift lets a free cursor be repositioned.
+export function aimYaw(event, dx) {
+  if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return 0;
+  return dx * (event.pointerType === 'touch' ? 0.006 : 0.005);
+}
+
 // Unlocked cursors use viewport coordinates. Pointer lock freezes these and
 // instead provides relative motion, including beyond the edge of the display.
 export class MouseLook {
@@ -13,7 +20,7 @@ export class MouseLook {
     this.x = event.clientX;
     this.y = event.clientY;
     if (event.buttons || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
-    return { yaw: dx * 0.005, pitch: dy * 0.0035 };
+    return { yaw: aimYaw(event, dx), pitch: dy * 0.0035 };
   }
 }
 

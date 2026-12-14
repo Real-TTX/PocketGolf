@@ -1,3 +1,5 @@
+import { aimYaw } from './orbit.js';
+
 // Pointer positions are CSS pixels. Measure the forward stroke on the input
 // clock, independent of render frame rate, server ticks and device pixel ratio.
 const sampleWindow = 64;
@@ -7,7 +9,7 @@ export class Swing {
   constructor(event, angle, height, playable, locked = false) {
     this.id = event.pointerId;
     this.mouse = event.pointerType === 'mouse';
-    this.locked = locked;
+    this.locked = this.mouse && locked;
     this.travel = 0;
     this.x = event.clientX;
     this.y = event.clientY;
@@ -22,21 +24,21 @@ export class Swing {
     this.samples = [];
   }
 
+  turn(yaw) {
+    this.origin += yaw;
+    this.angle += yaw;
+  }
+
   move(event) {
     if (this.struck || event.pointerId !== this.id) return;
-    const dx = event.clientX - this.x;
-    if (this.locked) this.travel += event.movementY;
-    const depth = (this.locked ? this.travel : event.clientY - this.y) / this.scale;
-    const time = event.timeStamp;
-    if (!this.armed) {
-      // Mouse aim locks on button-down. Touch users can still move directly
-      // from horizontal aiming to a backswing without lifting their finger.
-      if (this.mouse) {
-        if (!this.playable || depth < 19) return;
-      } else if (!this.playable || depth < 19 || Math.abs(dx) > depth * this.scale) {
-        if (!this.playable || Math.abs(dx) >= Math.max(1, depth * this.scale * 0.65)) {
-          this.angle = this.origin + dx * 0.006;
-          if (Math.abs(dx) > 10 * this.scale || depth < -8) {
+    const dx = this.locked ? event.movementX || 0 : event.clientX - this.x;
+    const dy = this.locked ? event.movementY || 0 : event.clientY - this.y;
+    if (!this.mouse && !this.armed) {
+      // Touch can transition from an aiming swipe directly into the backswing.
+      if (!this.playable || dy < 19 * this.scale || Math.abs(dx) > dy) {
+        if (!this.playable || Math.abs(dx) >= Math.max(1, dy * 0.65)) {
+          this.angle = this.origin + aimYaw(event, dx);
+          if (Math.abs(dx) > 10 * this.scale || dy < -8 * this.scale) {
             this.origin = this.angle;
             this.x = event.clientX;
             this.y = event.clientY;
@@ -44,6 +46,26 @@ export class Swing {
         }
         return;
       }
+    } else {
+      if (!this.playable) return;
+      // Steer on the horizontal axis without changing the vertical speed
+      // samples. Ignore finger drift during a mostly vertical touch stroke.
+      if (this.mouse || Math.abs(dx) > Math.abs(dy)) this.angle += aimYaw(event, dx);
+    }
+    this.x = event.clientX;
+    this.y = event.clientY;
+    // A lateral turn can wobble slightly. Do not spend the backswing on it.
+    if (!dy || Math.abs(dx) > 3 * Math.abs(dy)) {
+      // The next forward stroke starts after the turn, even when the browser
+      // sends a single fast move to the point of contact.
+      if (this.armed && !this.speed) this.samples.at(-1).time = event.timeStamp;
+      return;
+    }
+    this.travel += dy;
+    const depth = this.travel / this.scale;
+    const time = event.timeStamp;
+    if (!this.armed) {
+      if (depth < 19) return;
       this.armed = true;
       this.peak = depth;
     }

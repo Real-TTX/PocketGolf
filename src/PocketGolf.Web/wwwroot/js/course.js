@@ -332,7 +332,13 @@ export class CourseView {
         if (justScored(prev, p)) {
           b.sink = startSink(this.actors.cup, b.root.position, prev);
           b.holedAt = this.receivedAt;
-          if (this.reduced) b.sink.sweep = 0;
+          if (this.reduced) b.sink.sweep = b.sink.hop = 0;
+          else if (b.sink.hop > 0.02) {
+            const edge = sampleSink(b.sink, b.sink.approachMs);
+            this.feedback.rim(this.actors.cup, edge, b.sink.hop * 3, b.sink.approachMs / 1000);
+          }
+        } else if (hit?.kind === 'rim') {
+          if (!this.reduced) this.feedback.rim(this.actors.cup, hit, hit.strength, hit.delay);
         } else if (hit?.kind === 'reset' || jump > 4) {
           b.path.length = 0;
           this.feedback.remove(p.id);
@@ -446,7 +452,7 @@ export class CourseView {
         this.feedback.trail(
           b.player.id,
           pos,
-          b.player.holed ? 0 : Math.hypot(vx, vz),
+          b.player.holed || Math.hypot(distance, clearance) < cup.radius + 1.1 ? 0 : Math.hypot(vx, vz),
           style.color,
           now,
           !!style.effect,

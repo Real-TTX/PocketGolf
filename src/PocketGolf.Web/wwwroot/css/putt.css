@@ -1115,7 +1115,8 @@ dialog::backdrop {
 .keyhint .space-hint kbd {
   padding-inline: 8px;
 }
-.gamebottom:has(.jumping) .mouse-hint,
+.gamebottom:has(.jumping, .charging) .mouse-hint,
+.gamebottom:not(:has(.charging)) .aim-hint,
 .gamebottom:not(:has(.jumping)) .space-hint,
 .gamebottom:has(.swinging) .camera-hint,
 .gamebottom:not(:has(.swinging)) .speed-hint,

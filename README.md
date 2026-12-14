@@ -20,18 +20,19 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 
 - **Kamera und Zielrichtung** steuerst du mit der Maus ohne Tastendruck. Seitwärts drehst du dich um die Kugel, hoch und runter änderst du die Neigung. Die gestrichelte Linie zeigt die Schlagrichtung. Mit dem **Mausrad** zoomst du, ein Klick aufs Rad setzt Zoom und Neigung zurück.
 - **Beim Rundenstart** übernimmt die Kugelkamera die Maus automatisch. **Esc** öffnet das Spielmenü und gibt den Mauszeiger frei. Mit **Weiterspielen** steuerst du wieder die Kamera. Im Multiplayer läuft die Partie im Menü weiter. Falls der Browser nach längerer Wartezeit in der Lobby noch einen Klick braucht, klicke einmal ins Spielfeld. Dieser Klick löst keinen Schlag aus.
-- **Schwingen** geht mit der linken Maustaste. Sobald du sie drückst, steht die Zielrichtung fest. Ziehe die Maus nach unten zum Ausholen und dann zügig zurück zum Ausgangspunkt. Der Putter trifft beim Vorziehen automatisch. Je schneller du kurz vor dem Treffer vorziehst, desto stärker wird der Schlag. Mit **Esc** oder durch Loslassen vor dem Treffer brichst du ab.
+- **Schwingen** geht mit der linken Maustaste. Halte sie gedrückt und ziehe die Maus nach unten zum Ausholen. Mit einer seitlichen Bewegung kannst du jetzt noch nachzielen. Ziehe die Maus wieder nach oben, um zu schlagen. Je schneller du kurz vor dem Treffer vorziehst, desto stärker wird der Schlag. An der Bande wird der Schläger beim Ausholen durchscheinend. Mit **Esc** oder durch Loslassen vor dem Treffer brichst du ab.
 - **Auf dem Touchscreen** ziehst du zum Zielen seitwärts und zum Schlagen nach unten und wieder hoch. Zum Zielen funktionieren auch die Pfeiltasten und die Pfeile neben dem Schlagknopf.
 - **Springen** kannst du während des Rollens mit der **Leertaste** oder der Taste **Springen**. Das kostet etwas Schwung und keinen zusätzlichen Schlag. Rollt die Kugel nach der Landung weiter, kannst du erneut springen. Im Duell und im Zugmodus darf nur der aktive Spieler springen.
-- **Im Stand** kannst du auch die **Leertaste** oder den Schlagknopf halten und zum Schlagen loslassen. Der Ring um die Kugel zeigt die Stärke. **Esc** bricht das Aufladen ab.
+- **Im Stand** kannst du auch die **Leertaste** oder den Schlagknopf halten und zum Schlagen loslassen. Der Ring um die Kugel zeigt die Stärke. Beim Aufladen kannst du mit den Pfeiltasten oder durch seitliches Ziehen nachzielen. **Esc** bricht das Aufladen ab.
 
 Über **Übersicht** lässt sich die Bahn von oben betrachten. Über das Lautsprechersymbol kannst du die Spielgeräusche ausschalten. Der Browser merkt sich die Einstellung.
 
-### Lupfer und Bandenschläge
+### Lupfer, Bandenschläge und Einlochen
 
 - Drücke vor dem Aufladen **J** oder tippe auf **Lupfer**. Die Auswahl gilt für einen Schlag. Beim Aufladen zeigt der hellblaue Bogen die freie Flugbahn. Auf dem Mond fliegst du länger. Landest du außerhalb der Bahn, kehrst du zur letzten Schlagposition zurück. Der Versuch zählt als ein Schlag.
 - Spiele flach gegen die Bande, um die Ecke zu kommen. Kräftige Treffer federn stärker zurück. Die gelbe Verlängerung der Ziellinie zeigt die ungefähre Richtung nach dem ersten Bandenkontakt oder die Stoßrichtung einer ruhenden Mitspielerkugel. Gefälle, bewegliche Hindernisse und weitere Kontakte können das Ergebnis verändern.
 - Ein voller Treffer gibt fast den ganzen Schwung an die andere Kugel weiter. Streifst du sie seitlich, laufen die Kugeln in unterschiedliche Richtungen. Auch in der Luft können sie zusammenstoßen. Ein Treffer kostet den getroffenen Spieler keinen Schlag.
+- **Am Lochrand** zählt das Tempo. Ein mittiger Putt verträgt mehr Schwung als ein seitlicher. Ist die Kugel zu schnell, kann sie an der gegenüberliegenden Kante hochspringen oder seitlich abprallen.
 
 ## Kurse und Kugeln
 

@@ -43,6 +43,7 @@ export function contacts(prior, snapshot) {
 }
 
 const colors = {
+  rim: ['#ffda78', '#fffcd5', '#ffc569'],
   ball: ['#fffeee', '#99f7ff', '#fffcb6'],
   rail: ['#ffcd72', '#fff1c4', '#ffad4d'],
   launch: ['#c5fbff', '#ebfff9', '#ecff96'],
@@ -56,12 +57,53 @@ export class Feedback {
     this.scene = scene;
     this.trails = new Map();
     this.particles = [];
+    this.flashes = [];
     this.dummy = new T.Object3D();
     this.direction = new T.Vector3();
     this.spray = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial(), 112);
     this.spray.frustumCulled = false;
     this.spray.count = 0;
     scene.add(this.spray);
+  }
+  // A short arc follows just the part of the lip that the ball touched.
+  rim(cup, point, strength, delay) {
+    const angle = Math.atan2(point.z - cup.z, point.x - cup.x);
+    const dx = Math.cos(angle),
+      dz = Math.sin(angle);
+    const x = cup.x + dx * cup.radius,
+      z = cup.z + dz * cup.radius;
+    this.contact({
+      kind: 'rim',
+      x,
+      y: cup.y + (z - cup.z) * cup.slope,
+      z,
+      strength,
+      delay,
+      first: { vx: dx, vz: dz },
+    });
+    let flash = this.flashes.find((f) => !f.busy);
+    if (!flash) {
+      const arc = new T.RingGeometry(1, 1.068, 40, 1, -1.05, 2.1);
+      const pos = arc.attributes.position;
+      const tint = [];
+      for (let i = 0; i < pos.count; i++) {
+        const theta = Math.atan2(pos.getY(i), pos.getX(i));
+        tint.push(1, 0.83, 0.34, Math.max(0, Math.cos((theta * Math.PI) / 2.1)));
+      }
+      arc.setAttribute('color', new T.Float32BufferAttribute(tint, 4));
+      const mesh = new T.Mesh(
+        arc.rotateX(-Math.PI / 2),
+        new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
+      );
+      this.scene.add(mesh);
+      flash = { mesh };
+      this.flashes.push(flash);
+    }
+    const { mesh } = flash;
+    mesh.visible = false;
+    mesh.position.set(cup.x, cup.y + 0.036, cup.z);
+    mesh.rotation.set(-Math.atan(cup.slope), -angle, 0);
+    Object.assign(flash, { busy: true, age: -delay, radius: cup.radius, strength });
   }
   contact(hit) {
     const { kind, strength: power, first } = hit;
@@ -128,6 +170,16 @@ export class Feedback {
     if (this.particles.length > 112) this.particles.splice(0, this.particles.length - 112);
   }
   tick(dt) {
+    for (const f of this.flashes) {
+      if (!f.busy) continue;
+      f.age += dt;
+      const t = f.age / 0.26;
+      f.busy = t < 1;
+      f.mesh.visible = t >= 0 && f.busy;
+      if (!f.mesh.visible) continue;
+      f.mesh.scale.setScalar(f.radius + 0.025 + t * (0.22 + f.strength * 0.21));
+      f.mesh.material.opacity = (1 - t) ** 2;
+    }
     let count = 0,
       visible = 0;
     for (const p of this.particles) {
@@ -188,7 +240,9 @@ export class Feedback {
     }
     const { mesh, points } = ribbon;
     const prev = points[0];
-    if (prev && pos.distanceToSquared(prev) > 12) points.length = 0;
+    // Let the old trail fade, but never join it across a gap over the cup.
+    if (prev && (pos.distanceToSquared(prev) > 12 || (ribbon.paused && speed > 3.7))) points.length = 0;
+    ribbon.paused = speed <= 3.7;
     if (speed > 3.7 && (!prev || now - prev.time > 9)) {
       const pt = pos.clone();
       pt.time = now;
@@ -226,11 +280,17 @@ export class Feedback {
     this.trails.delete(id);
   }
   clear() {
+    for (const f of this.flashes) f.busy = f.mesh.visible = false;
     for (const id of this.trails.keys()) this.remove(id);
     this.particles.length = this.spray.count = 0;
   }
   dispose() {
     this.clear();
+    for (const { mesh } of this.flashes) {
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
     this.spray.geometry.dispose();
     this.spray.material.dispose();
     this.spray.dispose();

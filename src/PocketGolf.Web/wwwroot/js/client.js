@@ -4,7 +4,7 @@ import { looks } from './world.js';
 import { CourseView, skins } from './course.js';
 import { PlanView } from './plan.js';
 import { Swing } from './swing.js';
-import { MouseLook } from './orbit.js';
+import { aimYaw, MouseLook } from './orbit.js';
 import { CameraLock } from './camera-lock.js';
 import { dropMs, justScored } from './cup.js';
 
@@ -171,9 +171,9 @@ function help() {
   for (const sentence of [
     'Bewege die Maus ohne Klick, um die Kugel zu umkreisen und zu zielen. Hoch und runter ändert den Blickwinkel. Zoome mit dem Mausrad. Ein Klick aufs Rad setzt Zoom und Neigung zurück.',
     'Die Kamera übernimmt die Maus beim Start. Esc öffnet das Spielmenü und gibt die Maus frei. Mit „Weiterspielen“ steuerst du wieder die Kamera.',
-    'Halte die linke Maustaste, um die Richtung festzulegen. Ziehe nach unten zum Ausholen und dann wieder hoch. Je schneller du vorziehst, desto stärker schlägst du. Auf dem Touchscreen ziehst du zum Zielen seitwärts und zum Schlagen zurück und vor.',
+    'Halte die linke Maustaste und ziehe nach unten zum Ausholen. Du kannst jetzt noch seitlich zielen. Ziehe zum Schlagen wieder hoch. Je schneller du vorziehst, desto stärker schlägst du. Das geht auch mit dem Finger.',
     'Drücke die Leertaste oder tippe auf „Springen“, während deine Kugel rollt. Der Sprung kostet etwas Schwung und zählt nicht als neuer Schlag.',
-    'Im Stand kannst du alternativ die Leertaste oder den Schlagknopf halten und zum Schlagen loslassen. Esc bricht ab.',
+    'Im Stand kannst du alternativ die Leertaste oder den Schlagknopf halten und zum Schlagen loslassen. Beim Aufladen kannst du mit den Pfeiltasten oder durch seitliches Ziehen nachzielen. Esc bricht ab.',
     'Mit J oder „Lupfer“ spielst du den nächsten Schlag im Bogen. Ein zweiter Tipp schaltet zurück zum Putt.',
     'Im Duell gewinnt, wer die meisten Bahnen für sich entscheidet. In den anderen Modi zählen die wenigsten Schläge über den gesamten Kurs.',
     'Die gelbe Linie zeigt den ungefähren Abpraller an der Bande oder die Stoßrichtung einer ruhenden Kugel. Triff sie mittig für einen kräftigen Stoß.',
@@ -868,21 +868,30 @@ function fire(strength = power(), swing = false) {
   });
 }
 const shot = $('shoot');
+function turn(yaw) {
+  angle += yaw;
+  drag?.turn(yaw);
+}
 shot.onpointerdown = (e) => {
   if (e.button !== 0 || charging !== null) return;
   e.preventDefault();
   if (canJump()) return jump();
   startCharge();
   if (charging !== null) {
-    chargePointer = e.pointerId;
+    chargePointer = { id: e.pointerId, x: e.clientX };
     shot.setPointerCapture(e.pointerId);
   }
 };
+shot.onpointermove = (e) => {
+  if (e.pointerId !== chargePointer?.id) return;
+  turn(aimYaw(e, e.clientX - chargePointer.x));
+  chargePointer.x = e.clientX;
+};
 shot.onpointerup = (e) => {
-  if (e.pointerId === chargePointer) fire();
+  if (e.pointerId === chargePointer?.id) fire();
 };
 shot.onpointercancel = shot.onlostpointercapture = (e) => {
-  if (chargePointer === e.pointerId) cancelCharge();
+  if (chargePointer?.id === e.pointerId) cancelCharge();
 };
 function tick(now) {
   if (state?.phase === 'finished' && resultAt) {
@@ -900,7 +909,7 @@ function tick(now) {
   }
   const dt = Math.min(0.09, (now - lastTick) / 1000);
   lastTick = now;
-  if (!drag?.armed && !drag?.mouse) angle += dt * turnDir * 1.35;
+  if (turnDir) turn(dt * turnDir * 1.35);
   view.angle = angle;
   view.chip = chip;
   view.swingPull = drag?.armed ? drag.pull : null;
@@ -973,7 +982,6 @@ function bindCanvas(canvas) {
       if (cameraLock?.pending) return;
     }
     drag = new Swing(e, angle, canvas.clientHeight, canShoot() && charging == null, locked());
-    if (drag.mouse) turnDir = 0;
     if (!drag.locked) canvas.setPointerCapture(e.pointerId);
   };
   function sample(e) {
@@ -983,7 +991,6 @@ function bindCanvas(canvas) {
     const strength = drag.move(e);
     angle = drag.angle;
     if (!armed && drag.armed) {
-      turnDir = 0;
       $('notice').hidden = true;
       shot.classList.add('swinging', 'charging');
       $('chip').disabled = true;
@@ -999,9 +1006,9 @@ function bindCanvas(canvas) {
     if (!drag && e.pointerType === 'mouse' && onCourse()) {
       if (!$('captureMouse').hidden || cameraLock?.pending) return;
       const motion = mouse.move(e, locked());
-      if (motion && charging == null) {
-        angle += motion.yaw;
-        if (!view.overhead) view.orbit.turn(motion.pitch);
+      if (motion) {
+        turn(motion.yaw);
+        if (charging == null && !view.overhead) view.orbit.turn(motion.pitch);
       }
       return;
     }
@@ -1026,9 +1033,8 @@ for (const [id, dir] of [
   const b = $(id);
   b.onpointerdown = (e) => {
     e.preventDefault();
-    if (drag?.armed || drag?.mouse) return;
     b.setPointerCapture(e.pointerId);
-    angle += dir * 0.018;
+    turn(dir * 0.018);
     turnDir = dir;
   };
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => (turnDir = 0);
