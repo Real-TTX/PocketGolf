@@ -209,7 +209,6 @@ function scenery(g, theme, h) {
   const w = h.width / 2,
     l = h.length / 2,
     p = looks[theme] || looks.alpine;
-  block(g, p.land, 0, -1.7, 0, 210, 1.5, 210);
   g = group(g, 0, -0.93, 0);
   // Each direct child here can fade independently of its neighbours.
   outskirts(g, theme, h, { block, shape, group, rock, peak, tube, taper, sample, pine, deadTree });
@@ -348,6 +347,9 @@ function batch(root, terrain = false, occluders = []) {
     norm = attribute('normal'),
     col = attribute('color');
   const surfaces = terrain ? attribute('surface') : null;
+  // Keep the source bounds of large assemblies such as the ship. Visibility
+  // probes can skip entire planks, while the GPU still draws a single mesh.
+  const parts = !terrain && indices > 768 ? [] : null;
   const index = vertices < 65535 ? new Uint16Array(indices) : new Uint32Array(indices);
   geo.setIndex(new T.BufferAttribute(index, 1));
   const v = new T.Vector3(),
@@ -362,11 +364,13 @@ function batch(root, terrain = false, occluders = []) {
     const count = a.position.count;
     const color = o.material.color;
     const range = owners.get(o);
+    const bounds = parts && new T.Box3();
     normalMatrix.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < count; i++) {
       const j = base + i;
       v.fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld);
       if (range) range.bounds.expandByPoint(v);
+      if (bounds) bounds.expandByPoint(v);
       n.fromBufferAttribute(a.normal, i).applyMatrix3(normalMatrix).normalize();
       pos.setXYZ(j, v.x, v.y, v.z);
       norm.setXYZ(j, n.x, n.y, n.z);
@@ -374,6 +378,7 @@ function batch(root, terrain = false, occluders = []) {
       if (surfaces && a.surface) surfaces.setXYZ(j, a.surface.getX(i), a.surface.getY(i), a.surface.getZ(i));
     }
     const size = ix?.count ?? count;
+    if (parts) parts.push({ start: offset, count: size, bounds });
     if (range) {
       if (!range.count) {
         range.start = offset;
@@ -385,7 +390,13 @@ function batch(root, terrain = false, occluders = []) {
     base += count;
   });
   geo.computeBoundingSphere();
-  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }));
+  if (parts?.length > 1) geo.userData.parts = parts;
+  const mesh = new T.Mesh(
+    geo,
+    terrain
+      ? new T.MeshLambertMaterial({ vertexColors: true })
+      : new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
+  );
   if (terrain) mesh.userData.occluders = ranges;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -590,10 +601,10 @@ function courseObstacle(g, theme, o) {
   }
 }
 
-export function courseMesh(theme, h, preview = false) {
+export function courseMesh(theme, h, preview = false, staticProps) {
   const g = new T.Group(),
     p = looks[theme] || looks.alpine;
-  const occluders = [...scenery(g, theme, h)];
+  const occluders = [];
   ribbon(g, h, p, { block, shape, round, occluders });
   for (const obstacle of h.obstacles)
     if (!(h.finale?.kind === 'kraken' && obstacle.x === h.finale.x && obstacle.z === h.finale.z)) {
@@ -716,12 +727,21 @@ export function courseMesh(theme, h, preview = false) {
       0.035,
       0.1,
     );
+  if (staticProps) {
+    g.add(staticProps);
+    occluders.push(...staticProps.children);
+  }
+  // Draw the course and obstacles first. The depth test can then reject the
+  // scenery and ground behind them before shading those pixels a second time.
+  occluders.push(...scenery(g, theme, h));
+  if (theme !== 'harbor') block(g, p.land, 0, -1.7, 0, 210, 1.5, 210);
   const mesh = batch(g, true, preview ? [] : occluders);
   finishFairway(mesh.material, h);
   const shared = [box, ball, rock, tube, round, taper, peak, ring, pyramid];
   g.traverse((o) => {
     if (o.isMesh && !shared.includes(o.geometry)) o.geometry.dispose();
   });
+  staticProps?.removeFromParent().clear();
   return mesh;
 }
 
@@ -807,6 +827,42 @@ function pennant(color) {
   return new T.Mesh(cloth, new T.MeshStandardMaterial({ map, side: T.DoubleSide, roughness: 0.82 }));
 }
 
+// Bake rigid pieces in the local coordinates of each joint. Retain the joint
+// itself so hinges, rollers and each obstacle's camera fade stay independent.
+function batchJoint(joint) {
+  const buckets = new Map();
+  for (const piece of joint.children) {
+    if (piece.children.length) batchJoint(piece);
+    if (!piece.isMesh || piece.children.length || piece.userData.animated) continue;
+    const m = piece.material;
+    if (!m.isMeshStandardMaterial || m.map || m.vertexColors || m.transparent || m.emissive.getHex())
+      continue;
+    const key = [
+      m.side,
+      m.roughness,
+      m.metalness,
+      m.flatShading,
+      piece.castShadow,
+      piece.receiveShadow,
+    ].join();
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(piece);
+  }
+  for (const parts of buckets.values()) {
+    if (parts.length < 2) continue;
+    const group = new T.Group();
+    group.add(...parts);
+    const mesh = batch(group);
+    const first = parts[0];
+    mesh.material.copy(first.material);
+    mesh.material.color.setHex(0xffffff);
+    mesh.material.vertexColors = true;
+    mesh.castShadow = first.castShadow;
+    mesh.receiveShadow = first.receiveShadow;
+    joint.add(mesh);
+  }
+}
+
 export function animatedWorld(theme, h) {
   const root = new T.Group(),
     actors = [],
@@ -817,8 +873,29 @@ export function animatedWorld(theme, h) {
     root.add(mesh);
     actors.push((t) => move(mesh, t));
   };
+  // Wings, wisps and steam all use the same low-poly shape. Keep each
+  // animation's pivot, then upload a single array of transforms per frame.
+  const instances = [];
+  const addInstance = (model, move) => {
+    const piece = model.children[0];
+    piece.updateMatrix();
+    instances.push({ model, piece, move });
+  };
   const animateRoute = shortcutActor(root, h, batch);
   const animateFinale = finaleActor(root, h);
+  // Fixed studs, gantries and struts have no moving parent. Bake them with
+  // the terrain, keeping individual bounds for the camera and club tests.
+  const staticProps = new T.Group();
+  for (const rig of root.children) {
+    for (const part of [...rig.children]) {
+      if (
+        part.geometry?.type === 'BoxGeometry' &&
+        !part.userData.animated &&
+        !part.material.emissive.getHex()
+      )
+        staticProps.attach(part);
+    }
+  }
   // A route or finale may contain several separate obstacles. A moving
   // hazard or trick, on the other hand, travels as a unit.
   const occluders = root.children.flatMap((rig) => rig.children);
@@ -826,6 +903,7 @@ export function animatedWorld(theme, h) {
   const animateTricks = trickActors(root, h, theme);
   const moveHazard = movingKit(root, h, looks[theme], theme);
   occluders.push(...root.children.slice(propsStart));
+  for (const joint of occluders) batchJoint(joint);
   const cup = cupPlacement(h);
   const green = group(root, cup.x, cup.y, cup.z);
   green.add(cupLiner(cup));
@@ -865,6 +943,7 @@ export function animatedWorld(theme, h) {
       }),
     );
     surface.rotation.x = -Math.PI / 2;
+    surface.renderOrder = 8;
     surface.position.y = -0.89;
     root.add(surface);
     actors.push((t) => (surface.material.uniforms.time.value = t));
@@ -875,7 +954,7 @@ export function animatedWorld(theme, h) {
         const wing = new T.Group();
         const plume = shape(wing, rock, i % 2 ? white : '#e6ddd0', side * 0.43, 0, 0, 0.62, 0.115, 0.24);
         plume.rotation.z = side * 0.19;
-        add(wing, (m, t) => {
+        addInstance(wing, (m, t) => {
           const a = t * 0.17 + i * 1.12;
           m.position.set(Math.sin(a) * (w + 7), 6.6 + (i % 3) + Math.sin(a * 2) * 0.8, -l + Math.cos(a) * 7);
           m.rotation.y = a;
@@ -917,7 +996,7 @@ export function animatedWorld(theme, h) {
     for (let i = 0; i < 5; i++) {
       const steam = new T.Group();
       shape(steam, rock, '#ffebd4', 0, 0, 0, 0.32, 0.6, 0.34);
-      add(steam, (m, t) => {
+      addInstance(steam, (m, t) => {
         const f = (t * 0.18 + i * 0.2) % 1;
         m.position.set(-w - 5 + Math.sin(f * 6) * 0.65, 7.6 + f * 3.1, -l + 1);
         m.scale.setScalar(Math.sin(Math.PI * f) * 0.85 + 0.01);
@@ -927,7 +1006,7 @@ export function animatedWorld(theme, h) {
     for (let i = 0; i < 9; i++) {
       const flame = new T.Group();
       shape(flame, rock, '#b3ffde', 0, 0, 0, 0.18, 0.42, 0.18);
-      add(flame, (m, t) => {
+      addInstance(flame, (m, t) => {
         m.position.set(
           (i % 2 ? 1 : -1) * (w + 1.9) + Math.sin(t + i) * 0.7,
           1.4 + Math.sin(t * 1.4 + i) * 0.6,
@@ -937,8 +1016,31 @@ export function animatedWorld(theme, h) {
       });
     }
   }
+  if (instances.length) {
+    const flock = new T.InstancedMesh(
+      rock.clone(),
+      new T.MeshStandardMaterial({ roughness: 0.93 }),
+      instances.length,
+    );
+    flock.castShadow = flock.receiveShadow = true;
+    flock.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    instances.forEach(({ piece }, i) => flock.setColorAt(i, piece.material.color));
+    root.add(flock);
+    const transform = new T.Matrix4();
+    actors.push((t) => {
+      for (let i = 0; i < instances.length; i++) {
+        const { model, piece, move } = instances[i];
+        move(model, t);
+        model.updateMatrix();
+        flock.setMatrixAt(i, transform.multiplyMatrices(model.matrix, piece.matrix));
+      }
+      flock.instanceMatrix.needsUpdate = true;
+      flock.computeBoundingSphere();
+    });
+  }
   return {
     root,
+    staticProps,
     cup,
     occluders,
     update(t, simulationTime = t, player, lift = 0) {
@@ -950,6 +1052,8 @@ export function animatedWorld(theme, h) {
       stick.position.y = lift * 1.72;
       pole.castShadow = lift < 0.2;
       pole.material.opacity = flag.material.opacity = 1 - lift;
+      for (const move of actors) move(t);
+      if (!stick.visible) return;
       const a = flagGeo.attributes.position;
       for (let i = 0; i < a.count; i++) {
         const x = a.getX(i);
@@ -960,11 +1064,11 @@ export function animatedWorld(theme, h) {
       }
       a.needsUpdate = true;
       flagGeo.computeVertexNormals();
-      actors.forEach((fn) => fn(t));
     },
     dispose() {
       root.traverse((o) => {
         if (o.isMesh) {
+          if (o.isInstancedMesh) o.dispose();
           o.geometry.dispose();
           o.material.map?.dispose();
           o.material.dispose();

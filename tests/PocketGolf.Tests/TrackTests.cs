@@ -44,6 +44,25 @@ public sealed class TrackTests
     }
 
     [Fact]
+    public void BallOverlappingTheNextRailBeforeTheBendStillBounces()
+    {
+        var hole = Courses.Get("harbor").Holes[0];
+        hole = hole with
+        {
+            Track = hole.Track with { Sections = [new(4, 0, 2, 0), new(0, 0, 2, 0), new(-4, -4, 2, 0)] }
+        };
+        // The ball clears the straight rail at X=2 but touches the diagonal
+        // just beyond the joint at Z=0, before its centre crosses the joint.
+        var ball = new Golfer("a", "Ada", "classic", false)
+        {
+            Position = new(1.65f, .03f),
+            Velocity = new(3, -3)
+        };
+        Track.Rails(hole, ball);
+        Assert.True(ball.Velocity.X < 0 && ball.Velocity.Y > 0);
+    }
+
+    [Fact]
     public void SamePuttRollsFasterDownhillThanUphill()
     {
         var hole = Courses.Get("alpine").Holes[0];

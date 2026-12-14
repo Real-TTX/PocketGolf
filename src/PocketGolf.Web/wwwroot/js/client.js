@@ -69,6 +69,7 @@ let catalog,
   hub = null,
   connecting = null;
 let view,
+  refreshClub,
   cameraLock,
   returnToMenu = false,
   sceneKey = '',
@@ -211,6 +212,7 @@ function wardrobe() {
         if (state) accept(await hub.invoke('SetSkin', id));
         skin = id;
         remember(localStorage, skinKey, id);
+        refreshClub?.();
         wardrobe();
       });
     list.append(b);
@@ -226,6 +228,7 @@ $('clubNav').onclick = () => {
   }
 };
 function paintSelection() {
+  refreshClub?.();
   const course = currentCourse(),
     count = catalog?.courses.length || 0;
   $('courseCount').textContent = count + ' ' + (count === 1 ? 'Kurs' : 'Kurse');
@@ -281,6 +284,7 @@ function updateBots() {
   $('botCount').value = botCount;
   $('minus').disabled = !botCount;
   $('plus').disabled = botCount >= max;
+  refreshClub?.();
 }
 $('minus').onclick = () => {
   botCount--;
@@ -305,6 +309,7 @@ function accountInfo() {
   $('adminLink').hidden = !a?.isAdmin;
   $('avatar').textContent = a?.name?.slice(0, 1).toUpperCase() || 'P';
   $('avatar').title = a?.name || 'Spielerprofil';
+  refreshClub?.();
 }
 async function json(url, opts) {
   const r = await fetch(url, opts);
@@ -399,6 +404,7 @@ function clearRoom() {
   $('home').hidden = false;
   $('dialog').close();
   previousMode = 'home';
+  refreshClub?.();
   $('joinCode').value = '';
   chooseTab(false);
   const u = new URL(location.href);
@@ -509,18 +515,24 @@ $('browse').onclick = () =>
     showDialog('Offene Lobbys', rows);
   });
 function enterMode(target) {
-  for (const id of ['home', 'lobby', 'game', 'result'])
-    $(id).hidden = id !== target && !(target === 'result' && id === 'game' && view);
-  if (target !== previousMode) {
-    $('dialog').close();
-    cancelCharge();
-    if (target === 'game') $('game').focus({ preventScroll: true });
-    else window.scrollTo(0, 0);
+  if (target === previousMode) {
+    if (target === 'lobby') refreshClub?.();
+    return;
   }
   previousMode = target;
+  refreshClub?.();
+  for (const id of ['home', 'lobby', 'game', 'result'])
+    $(id).hidden = id !== target && !(target === 'result' && id === 'game' && view);
+  $('dialog').close();
+  cancelCharge();
+  if (target === 'game') $('game').focus({ preventScroll: true });
+  else window.scrollTo(0, 0);
 }
 function accept(s, initial = false) {
-  if (!s || (!initial && (!state || s.code !== state.code || s.revision < state.revision))) return;
+  // The result of a command and the next broadcast can be the same frame.
+  // A resume still needs to repaint after a connection loss.
+  if (!s || (!initial && (!state || s.code !== state.code || s.revision <= state.revision))) return;
+  const prior = state;
   const previous =
     state?.phase === 'playing' && state.code === s.code && state.holeIndex === s.holeIndex ? golfer() : null;
   state = s;
@@ -536,7 +548,7 @@ function accept(s, initial = false) {
     toast('Über die Bande gesprungen! Deine Kugel wurde zurückgesetzt.');
   }
   if (justScored(previous, current)) scoreMoment(current, s.hole.par);
-  remember(sessionStorage, cacheKey, s.code);
+  if (prior?.code !== s.code) remember(sessionStorage, cacheKey, s.code);
   const c = courseFor(s.courseId),
     theme = c?.theme || s.courseId;
   if (s.phase === 'lobby') {
@@ -624,8 +636,9 @@ function accept(s, initial = false) {
       else if (s.hole.shortcut) toast(s.hole.shortcut.tip);
       else if (s.hole.tricks?.length || s.holeIndex === 0) toast(s.hole.track.tip);
     }
-    view.frame(s, mine(), angle, canShoot());
-    updateHud();
+    const ready = canShoot();
+    view.frame(s, mine(), angle, ready);
+    updateHud(ready);
     if (!animation) {
       lastTick = performance.now();
       animation = requestAnimationFrame(tick);
@@ -654,13 +667,20 @@ function accept(s, initial = false) {
     $('resultCourse').textContent = (c?.name || s.courseId) + ' · ' + modeNames[s.mode];
     $('finalScores').replaceChildren(scoreTable());
   }
-  if ($('dialog').open && $('dialogTitle').textContent === 'Spielstand') {
+  if ($('dialog').open && $('dialogTitle').textContent === 'Spielstand' && scoresChanged(prior, s)) {
     const body = $('dialogBody'),
       oldOffset = body.firstElementChild?.scrollLeft || 0;
     const scores = scoreTable();
     body.replaceChildren(scores);
     scores.scrollLeft = oldOffset;
   }
+}
+function scoresChanged(a, b) {
+  if (!a || a.holeIndex !== b.holeIndex || a.players.length !== b.players.length) return true;
+  return b.players.some((p, i) => {
+    const last = a.players[i];
+    return p.id !== last.id || p.strokes !== last.strokes || p.total !== last.total || p.wins !== last.wins;
+  });
 }
 $('start').onclick = () => once('start', async () => accept(await hub.invoke('Start')));
 $('copy').onclick = () =>
@@ -784,44 +804,54 @@ function jump() {
     }
   });
 }
-function updateHud() {
+function writeText(id, value) {
+  const node = $(id);
+  if (node.textContent !== value) node.textContent = value;
+}
+function setShotLabel(label) {
+  writeText('shootText', label);
+  if (shot.getAttribute('aria-label') !== label) shot.setAttribute('aria-label', label);
+}
+function updateHud(ready = canShoot()) {
   if (state?.phase !== 'playing') return;
+  // Readiness changes on a snapshot, shot, jump or connection change. Keep
+  // the guide and controls in sync without scanning the roster on each draw.
+  view.enabled = ready;
   const p = golfer(),
-    active = state.players.find((v) => v.id === state.activePlayerId);
-  $('turnState').textContent = connectionLost
+    active = state.mode === 'simultaneous' ? null : state.players.find((v) => v.id === state.activePlayerId);
+  const status = connectionLost
     ? 'Verbindung getrennt'
     : p?.capped
       ? 'Schlaglimit erreicht'
       : p?.holed
         ? 'Eingelocht!'
-        : canShoot()
+        : ready
           ? 'Du bist am Zug'
           : state.mode !== 'simultaneous' && active?.id !== p?.id
             ? (active?.name || 'Mitspieler') + ' ist am Zug'
             : lastSwing && performance.now() - lastSwing.time < 1100
               ? 'Schwung · ' + lastSwing.percent + ' %'
               : 'Kugel in Bewegung';
-  $('strokes').textContent = (p?.strokes || 0) + ' ' + (p?.strokes === 1 ? 'Schlag' : 'Schläge');
-  const ready = canShoot();
+  writeText('turnState', status);
+  writeText('strokes', (p?.strokes || 0) + ' ' + (p?.strokes === 1 ? 'Schlag' : 'Schläge'));
   if (!ready && (charging !== null || drag?.armed || chip)) cancelCharge();
   const rolling =
-    p && !p.holed && moving(p) && (state.mode === 'simultaneous' || p.id === state.activePlayerId);
+    !!p && !p.holed && moving(p) && (state.mode === 'simultaneous' || p.id === state.activePlayerId);
   const wasRolling = shot.classList.contains('jumping');
-  shot.classList.toggle('jumping', !!rolling);
-  shot.disabled = !ready && !canJump();
-  $('chip').disabled = !ready || charging !== null || !!drag?.armed;
+  if (rolling !== wasRolling) shot.classList.toggle('jumping', rolling);
+  const jumpable = canJump(),
+    shotDisabled = !ready && !jumpable,
+    chipDisabled = !ready || charging !== null || !!drag?.armed;
+  if (shot.disabled !== shotDisabled) shot.disabled = shotDisabled;
+  if ($('chip').disabled !== chipDisabled) $('chip').disabled = chipDisabled;
   if (rolling) {
-    const text = canJump() ? 'Springen' : p.airborne || jumpPending ? 'In der Luft' : 'In Bewegung';
-    $('shootText').textContent = text;
-    shot.setAttribute('aria-label', text);
+    setShotLabel(jumpable ? 'Springen' : p.airborne || jumpPending ? 'In der Luft' : 'In Bewegung');
   } else if (wasRolling) setChip(false);
 }
 function setChip(enabled) {
   chip = enabled;
   $('chip').setAttribute('aria-pressed', String(chip));
-  const label = chip ? 'Lupfer aufladen' : 'Schlag aufladen';
-  $('shootText').textContent = label;
-  $('shoot').setAttribute('aria-label', label);
+  setShotLabel(chip ? 'Lupfer aufladen' : 'Schlag aufladen');
 }
 function toggleChip() {
   if (charging !== null || drag?.armed || !canShoot() || $('dialog').open) return;
@@ -914,17 +944,17 @@ function tick(now) {
   view.chip = chip;
   view.swingPull = drag?.armed ? drag.pull : null;
   view.charge = drag?.armed ? drag.preview(now) : charging == null ? 0 : power();
-  view.enabled = canShoot();
   if (charging != null) audio.charge(view.charge);
   view.draw();
-  if (drag?.armed) {
+  if (drag?.armed || charging != null) {
     const pct = Math.round(100 * view.charge);
-    $('powerBar').style.width = (pct || Math.round(100 * drag.pull)) + '%';
-    $('shootText').textContent = pct ? 'Tempo · ' + pct + ' %' : '↑ Vorziehen';
-  } else if (charging != null) {
-    const pct = Math.round(power() * 100);
-    $('powerBar').style.width = pct + '%';
-    $('shootText').textContent = (chip ? 'Lupfer · ' : '') + pct + ' %';
+    const width = (drag?.armed && !pct ? Math.round(100 * drag.pull) : pct) + '%';
+    const bar = $('powerBar');
+    if (bar.style.width !== width) bar.style.width = width;
+    writeText(
+      'shootText',
+      drag?.armed ? (pct ? 'Tempo · ' + pct + ' %' : '↑ Vorziehen') : (chip ? 'Lupfer · ' : '') + pct + ' %',
+    );
   }
   animation = requestAnimationFrame(tick);
 }
@@ -1118,7 +1148,7 @@ async function boot() {
     session = account.value;
     accountInfo();
   }
-  clubhouse(
+  refreshClub = clubhouse(
     () => ({
       page: previousMode,
       course: state

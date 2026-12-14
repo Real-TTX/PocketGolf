@@ -5,6 +5,7 @@ import { Putter, surface } from './putter.js';
 import { Feedback, contacts, renderLag } from './feedback.js';
 import { Orbit } from './orbit.js';
 import { CameraFades } from './sightline.js';
+import { RenderBudget } from './render-budget.js';
 import { sample } from './track.js';
 import { ballRadius, dropMs, justScored, sinkEndMs, startSink, sampleSink } from './cup.js';
 
@@ -234,7 +235,8 @@ export class CourseView {
       preserveDrawingBuffer: preview,
       powerPreference: preview ? 'low-power' : 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preview ? 1.5 : 1.75));
+    this.budget = new RenderBudget(preview);
+    this.renderer.shadowMap.autoUpdate = false;
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(43, 1, 0.08, 230);
     this.light = daylight(this.scene, this.renderer, preview);
@@ -249,6 +251,7 @@ export class CourseView {
     this.lastTime = performance.now();
   }
   setCourse(theme, h) {
+    this.budget.reset();
     this.state = null;
     this.fades?.dispose();
     if (this.actors) {
@@ -263,7 +266,7 @@ export class CourseView {
       this.terrain.geometry.dispose();
       this.terrain.material.dispose();
     }
-    this.terrain = courseMesh(theme, h, this.preview);
+    this.terrain = courseMesh(theme, h, this.preview, this.actors.staticProps);
     if (!this.preview) this.fades = new CameraFades(this.terrain, this.actors);
     this.scene.add(this.terrain);
     this.h = h;
@@ -370,21 +373,29 @@ export class CourseView {
   }
   draw(w = this.canvas.clientWidth, h = this.canvas.clientHeight) {
     if (!this.h || !w || !h) return;
-    if (this.width !== w || this.height !== h) {
+    const now = performance.now();
+    const resize = this.width !== w || this.height !== h;
+    if (resize) this.budget.reset();
+    this.budget.sample(now);
+    const ratio = this.budget.pixelRatio(w, h, window.devicePixelRatio || 1);
+    if (resize || this.ratio !== ratio) {
+      this.ratio = ratio;
+      this.renderer.setDrawingBufferSize(w, h, ratio);
+    }
+    if (resize) {
       this.width = w;
       this.height = h;
-      this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.snapCamera = true;
     }
-    const now = performance.now(),
-      dt = Math.min(0.09, (now - this.lastTime) / 1000);
+    const dt = Math.min(0.09, (now - this.lastTime) / 1000);
     this.lastTime = now;
     const trackTime = this.state?.trackTime;
     const cup = this.actors.cup;
     const finished = this.state?.players.every((p) => p.holed);
     let nearest = Infinity;
+    let moving = now - this.strikeAt < 370;
     this.light.update(now / 1000);
     this.feedback.tick(dt);
     const renderTime = (trackTime || 0) + Math.min(0.09, (now - this.receivedAt) / 1000) - renderLag;
@@ -460,6 +471,7 @@ export class CourseView {
       }
       this.spinAxis.set(pos.z - oldZ, 0, oldX - pos.x);
       const travel = this.spinAxis.length();
+      if (travel > 0.001 || b.player.airborne || b.sink) moving = true;
       if (travel > 1e-5 && travel < 3)
         b.mesh.rotateOnWorldAxis(this.spinAxis.normalize(), travel / ballRadius);
       if (b.flame) {
@@ -498,6 +510,7 @@ export class CourseView {
         ? Math.min(this.haze, 0.33 / this.camera.position.distanceTo(this.target))
         : this.haze;
     if (!this.preview) this.putter.update(this, own, dt, now, trackTime || 0);
+    if (this.budget.updateShadows(now, moving)) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
     if (!this.preview) this.placeTags();
   }

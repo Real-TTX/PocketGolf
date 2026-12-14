@@ -33,11 +33,39 @@ export function clubhouse(read, act) {
     buttons = new Map(),
     thumbs = new Map();
   const used = new Set();
-  let active = '',
+  let menu,
+    frame = 0,
+    layout = true,
+    repaint = true,
+    active = '',
     last = 0,
     previous = '',
     switchedAt = 0;
   const blend = document.createElement('canvas');
+
+  // The tour moves continuously but its overlay usually stays still. Update
+  // the buttons only when their bounds, labels or enabled state may change.
+  function invalidate() {
+    repaint = true;
+  }
+  for (const event of ['pointerover', 'pointerout', 'focusin', 'focusout'])
+    controls.addEventListener(event, invalidate);
+  document.fonts?.addEventListener('loadingdone', invalidate);
+  function refresh() {
+    const m = read();
+    menu = m.course && (m.page === 'home' || m.page === 'lobby') ? m : null;
+    if (!menu) {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      stage.hidden = true;
+      document.body.classList.remove('at-club');
+      return;
+    }
+    stage.hidden = false;
+    document.body.classList.add('at-club');
+    layout = true;
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
 
   function text(str, x, y, size, color = cream, align = 'left', display = false, maxWidth = 8192) {
     ctx.fillStyle = color;
@@ -129,6 +157,7 @@ export function clubhouse(read, act) {
   }
   function target(id, label, x, y, w, h, disabled = false, selected = null) {
     let b = buttons.get(id);
+    if (!layout && b) return !disabled && b.matches(':hover,:focus-visible');
     if (!b) {
       b = document.createElement('button');
       b.type = 'button';
@@ -213,6 +242,7 @@ export function clubhouse(read, act) {
     for (const [i, c] of m.courses.entries()) {
       if (!thumbs.has(c.id)) {
         const image = new Image();
+        image.onload = invalidate;
         image.src = 'img/' + c.theme + '.webp';
         thumbs.set(c.id, image);
       }
@@ -266,14 +296,11 @@ export function clubhouse(read, act) {
     panel(icon - 2, y + h / 2 - 4, 10, 12, dark, 2, cream, 1.5);
   }
   function draw(time) {
-    requestAnimationFrame(draw);
-    const m = read(),
-      open = m.course && (m.page === 'home' || m.page === 'lobby');
-    stage.hidden = !open;
-    document.body.classList.toggle('at-club', !!open);
-    if (!open || document.hidden || time - last < 32) return;
+    frame = requestAnimationFrame(draw);
+    if (document.hidden || (!layout && time - last < 32)) return;
     last = time;
-    const c = m.course,
+    const m = menu,
+      c = m.course,
       h = c.holes[showcase[c.theme] - 1] || c.holes[0];
     const w = stage.clientWidth,
       v = stage.clientHeight,
@@ -301,18 +328,24 @@ export function clubhouse(read, act) {
       previous = m.skin;
     }
     scene.tour = true;
-    scene.draw();
+    scene.draw(w, v);
     if (hud.width !== Math.round(w * d) || hud.height !== Math.round(v * d)) {
       hud.width = Math.round(w * d);
       hud.height = Math.round(v * d);
+      layout = true;
     }
+    if (!layout && !repaint && !switchedAt) return;
+    repaint = false;
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, w, v);
-    used.clear();
+    if (layout) used.clear();
     if (switchedAt && time - switchedAt < 300) {
       ctx.globalAlpha = 1 - (time - switchedAt) / 300;
       ctx.drawImage(blend, 0, 0, w, v);
       ctx.globalAlpha = 1;
+    } else if (switchedAt) {
+      switchedAt = 0;
+      blend.width = blend.height = 0;
     }
     const mobile = w < 680 && v > w,
       compact = v < 560,
@@ -484,7 +517,11 @@ export function clubhouse(read, act) {
         );
       button('leave', 'Verlassen', p + width - leaveW, actionY, leaveW, actionH);
     }
-    for (const [id, b] of buttons) b.hidden = !used.has(id);
+    if (layout) {
+      for (const [id, b] of buttons) b.hidden = !used.has(id);
+      layout = false;
+    }
   }
-  requestAnimationFrame(draw);
+  refresh();
+  return refresh;
 }

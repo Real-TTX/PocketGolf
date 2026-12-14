@@ -57,7 +57,9 @@ export function seventhActor(h, r, { rig, box, beam, hoop, mesh, face, bake }) {
       box(ivory, side * (r.width * 0.5 - 0.09), 0.83, 1.13, 0.14, 1.56, 0.075, load);
       const xx = x + side * (r.width * 0.5 - 0.35);
       hoop(steel, xx, 6.92, z, 0.27, 0.11);
-      ropes.push(box(steel, xx, 4, z, 0.075, 1, 0.075));
+      const rope = box(steel, xx, 4, z, 0.075, 1, 0.075);
+      rope.userData.animated = true;
+      ropes.push(rope);
     }
     return (t) => {
       const bottom = cargoBottom(r, t);

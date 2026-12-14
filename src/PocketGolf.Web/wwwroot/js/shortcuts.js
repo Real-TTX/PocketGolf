@@ -178,6 +178,7 @@ export function shortcutActor(root, h, batch) {
       wheel.rotation.y = Math.PI / 2;
       box('#434751', sign * (r.width * 0.5 - 0.13), -0.04, length * 0.5, 0.14, 0.12, length, pivot);
       const chain = box('#42434a', x, 0, 0, 0.13, 0.13, 1);
+      chain.userData.animated = true;
       chains.push({ chain, x });
     }
     const leaf = bake(pivot);
@@ -300,6 +301,7 @@ export function shortcutActor(root, h, batch) {
         beam(pad, [r.x + sign * 0.48, yAt(z) + 0.07, z + 0.38], [r.x, yAt(z) + 0.07, z - 0.16], 0.11);
       }
     const piston = box('#eb574b', r.x, 0.2, r.nearZ + 0.72, 1.25, 0.4, 0.27);
+    piston.userData.animated = true;
     return (t) => {
       piston.position.z = r.nearZ + 0.72 + 0.25 * Math.sin(t * 5);
     };

@@ -33,17 +33,26 @@ internal static class Track
         var z = Math.Clamp(ball.Position.Y, -h.Length / 2 + BallPhysics.Radius, h.Length / 2 - BallPhysics.Radius);
         if (z != ball.Position.Y) { BallPhysics.Reflect(ball, new(0, Math.Sign(z - ball.Position.Y))); ball.Position.Y = z; }
         var s = h.Track.Sections;
-        // Visit neighbouring edges too, so glancing hits at a mitred corner cannot leak.
-        for (int i = 1; i < s.Length; i++) foreach (var side in Sides)
+        // Sections are ordered from tee to cup. Include a ball's radius on
+        // either end so glancing hits at a mitred corner reach both rails.
+        for (int i = 1; i < s.Length; i++)
         {
-            var a = new Vector2(s[i - 1].X + side * s[i - 1].Half, s[i - 1].Z);
-            var b = new Vector2(s[i].X + side * s[i].Half, s[i].Z);
-            var ab = b - a; var t = Math.Clamp(Vector2.Dot(ball.Position - a, ab) / ab.LengthSquared(), 0, 1);
-            var delta = ball.Position - (a + ab * t);
-            if (delta.LengthSquared() >= BallPhysics.Radius * BallPhysics.Radius) continue;
-            var inward = Vector2.Normalize(new Vector2(ab.Y, -ab.X)) * side;
-            var normal = delta.LengthSquared() > .000001f && Vector2.Dot(delta, inward) > 0 ? Vector2.Normalize(delta) : inward;
-            ball.Position = a + t * ab + normal * BallPhysics.Radius; BallPhysics.Reflect(ball, normal);
+            if (ball.Position.Y > s[i - 1].Z + BallPhysics.Radius ||
+                ball.Position.Y < s[i].Z - BallPhysics.Radius) continue;
+            foreach (var side in Sides)
+            {
+                var a = new Vector2(s[i - 1].X + side * s[i - 1].Half, s[i - 1].Z);
+                var b = new Vector2(s[i].X + side * s[i].Half, s[i].Z);
+                var ab = b - a;
+                var t = Math.Clamp(Vector2.Dot(ball.Position - a, ab) / ab.LengthSquared(), 0, 1);
+                var delta = ball.Position - (a + ab * t);
+                if (delta.LengthSquared() >= BallPhysics.Radius * BallPhysics.Radius) continue;
+                var inward = Vector2.Normalize(new Vector2(ab.Y, -ab.X)) * side;
+                var normal = delta.LengthSquared() > .000001f && Vector2.Dot(delta, inward) > 0
+                    ? Vector2.Normalize(delta) : inward;
+                ball.Position = a + t * ab + normal * BallPhysics.Radius;
+                BallPhysics.Reflect(ball, normal);
+            }
         }
     }
     private static readonly int[] Sides = [-1, 1];

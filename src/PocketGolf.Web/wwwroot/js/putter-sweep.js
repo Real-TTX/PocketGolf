@@ -47,7 +47,14 @@ export class PutterSweep {
         box.copy(geo.boundingBox).applyMatrix4(mesh.matrixWorld);
         if (!this.bounds.intersectsBox(box)) continue;
         local.multiplyMatrices(this.inverse, mesh.matrixWorld);
-        if (this.intersects(geo, local, 0, geo.index?.count ?? geo.attributes.position.count)) return true;
+        if (geo.userData.parts) {
+          for (const part of geo.userData.parts) {
+            box.copy(part.bounds).applyMatrix4(local);
+            if (this.travel.intersectsBox(box) && this.intersects(geo, local, part.start, part.count))
+              return true;
+          }
+        } else if (this.intersects(geo, local, 0, geo.index?.count ?? geo.attributes.position.count))
+          return true;
       }
     }
     return false;

@@ -48,6 +48,8 @@ internal static class BallPhysics
     internal const float Friction = 4.5f;
     internal const float MaxSpeed = 23f;
 
+    // Index the course's IReadOnlyLists in the 100 Hz loops. Enumerating
+    // them via the interface allocates an iterator for every moving ball.
     internal static void Step(Hole hole, List<Golfer> players, float dt, float time = 0)
     {
         foreach (var ball in players)
@@ -89,9 +91,7 @@ internal static class BallPhysics
             if (ball.Holed || ball.RouteProgress >= 0) continue;
             Track.Rails(hole, ball);
             if (ball.Airborne && Outside(hole, ball)) continue;
-            foreach (var obstacle in hole.Obstacles)
-                BounceObstacle(hole, ball, obstacle);
-            BlockRampSides(hole, ball);
+            BlockSides(hole, ball);
             TrickPhysics.Contact(hole, ball, time);
             SeventhHolePhysics.Contact(hole, ball, time);
             Track.MovingBarrier(hole, ball, time);
@@ -224,9 +224,7 @@ internal static class BallPhysics
             }
         }
 
-        foreach (var obstacle in hole.Obstacles)
-            BounceObstacle(hole, ball, obstacle);
-        BlockRampSides(hole, ball);
+        BlockSides(hole, ball);
     }
 
     internal static void Jump(Hole hole, Golfer ball)
@@ -300,9 +298,12 @@ internal static class BallPhysics
 
     private static Ramp? RampAt(Hole hole, Vector2 position)
     {
-        foreach (var r in hole.Ramps)
+        for (int i = 0; i < hole.Ramps.Count; i++)
+        {
+            var r = hole.Ramps[i];
             if (Math.Abs(position.X - r.X) <= r.Width / 2 && Math.Abs(position.Y - r.Z) <= r.Depth / 2)
                 return r;
+        }
         return null;
     }
 
@@ -316,8 +317,9 @@ internal static class BallPhysics
         var support = floor + rampY <= ceiling ? floor + rampY : floor;
         if (ShortcutPhysics.Surface(hole.Shortcut, pos, time) is float topY && topY <= ceiling) support = Math.Max(support, topY);
         if (phased) return support;
-        foreach (var obstacle in hole.Obstacles)
+        for (int i = 0; i < hole.Obstacles.Count; i++)
         {
+            var obstacle = hole.Obstacles[i];
             var top = Track.Floor(hole, obstacle.Z) + obstacle.Height;
             if (top > ceiling || top <= support) continue;
             var offset = pos - new Vector2(obstacle.X, obstacle.Z);
@@ -329,10 +331,13 @@ internal static class BallPhysics
         return support;
     }
 
-    private static void BlockRampSides(Hole hole, Golfer ball)
+    private static void BlockSides(Hole hole, Golfer ball)
     {
-        foreach (var ramp in hole.Ramps)
+        for (int i = 0; i < hole.Obstacles.Count; i++)
+            BounceObstacle(hole, ball, hole.Obstacles[i]);
+        for (int i = 0; i < hole.Ramps.Count; i++)
         {
+            var ramp = hole.Ramps[i];
             if (ball.Height >= Track.Floor(hole, ball.Position.Y) + RampHeight(ramp, ball.Position.Y) - .015f) continue;
             BounceBox(ball, new(ramp.X, ramp.Z), new(ramp.Width * .5f, ramp.Depth * .5f));
         }

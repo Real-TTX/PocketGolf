@@ -125,6 +125,7 @@ export function finaleActor(root, h) {
       box(dark, 0, 4.1, 0, 5.25, 0.57, 0.85);
       hoop(light, 0, 4.36, 0.5, 0.81, 0.12);
       const hand = box(light, 0, 4.36, 0.55, 0.09, 1.2, 0.08);
+      hand.userData.animated = true;
       for (let i = -3; i <= 3; i++) box(light, i * 0.64, 0.55, 0, 0.2, 1.1, 0.38, pivot);
       for (const y of [0.22, 0.85]) box(dark, 0, y, 0, 4.2, 0.18, 0.43, pivot);
       return (t) => {
@@ -224,6 +225,7 @@ export function finaleActor(root, h) {
       box(cream, 1.24, 1, 1.29, 0.04, 0.16, 0.04, pivot).rotation.z = -0.22;
       box(ink, 2, 1.26, 0, 0.05, 1.3, 0.16, pivot);
       const lever = sphere(chrome, 2.15, 1.31, 0, 0.38, 0.12, 0.38, pivot);
+      lever.userData.animated = true;
       const bread = new T.Shape();
       bread.moveTo(-1, -0.82);
       bread.lineTo(-1, 0.35);

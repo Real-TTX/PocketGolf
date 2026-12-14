@@ -11,8 +11,9 @@ internal static class TrickPhysics
 
     internal static float Drag(Hole h, Golfer b, float drag, float time)
     {
-        foreach (var p in h.Tricks)
+        for (int i = 0; i < h.Tricks.Count; i++)
         {
+            var p = h.Tricks[i];
             if (p.Kind is not ("rough" or "skid" or "mire") || !Inside(p, b.Position) || !Active(p, time)) continue;
             return p.Kind == "mire" ? float.Lerp(p.Strength, drag, Vector2.Distance(b.Position, Center(p)) / p.Radius) : p.Strength;
         }
@@ -22,8 +23,9 @@ internal static class TrickPhysics
     internal static void Field(Hole h, Golfer b, float dt, float time)
     {
         if (b.Airborne || b.Velocity.LengthSquared() < .49f) return;
-        foreach (var p in h.Tricks)
+        for (int i = 0; i < h.Tricks.Count; i++)
         {
+            var p = h.Tricks[i];
             if (!Inside(p, b.Position)) continue;
             var delta = b.Position - Center(p);
             switch (p.Kind)
@@ -55,8 +57,9 @@ internal static class TrickPhysics
     internal static void Enter(Hole h, Golfer b, Vector2 previous, float time)
     {
         if (b.Airborne) return;
-        foreach (var p in h.Tricks)
+        for (int i = 0; i < h.Tricks.Count; i++)
         {
+            var p = h.Tricks[i];
             if (!Inside(p, b.Position) || Inside(p, previous) || (p.Kind != "scoop" && !Active(p, time))) continue;
             switch (p.Kind)
             {
@@ -95,8 +98,9 @@ internal static class TrickPhysics
     // The client uses the same phase, axis and dimensions to animate every solid.
     internal static void Contact(Hole h, Golfer b, float time)
     {
-        foreach (var p in h.Tricks)
+        for (int i = 0; i < h.Tricks.Count; i++)
         {
+            var p = h.Tricks[i];
             if (p.Kind is not ("peg" or "ram" or "rail")) continue;
             if (p.Skin == "turnstile" && b.Velocity.Y <= 0) continue;
             float phase = time * p.Rate + p.Phase;

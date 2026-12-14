@@ -41,14 +41,16 @@ internal static class BotCaddie
         return offset * (speed / distance);
     }
 
-    private static Vector2 NextTarget(Hole hole, Vector2 start, IReadOnlyList<Obstacle> barriers)
+    private static Vector2 NextTarget(Hole hole, Vector2 start, Obstacle[] barriers)
     {
         var cup = new Vector2(hole.Cup.X, hole.Cup.Z);
         if (Visible(hole, barriers, start, cup)) return cup;
         List<Vector2> nodes = [start, cup];
         foreach (var s in hole.Track.Sections)
         {
-            foreach (var offset in new[] { -.68f, 0f, .68f }) Add(new(s.X + s.Half * offset, s.Z));
+            Add(new(s.X - s.Half * .68f, s.Z));
+            Add(new(s.X, s.Z));
+            Add(new(s.X + s.Half * .68f, s.Z));
         }
         foreach (var obstacle in barriers)
         {
@@ -99,9 +101,17 @@ internal static class BotCaddie
         void Add(Vector2 p)
         {
             var s = Track.At(hole.Track, p.Y);
-            if (Math.Abs(p.X - s.X) < s.Half - BallPhysics.Radius &&
-                Math.Abs(p.Y) < hole.Length / 2 - BallPhysics.Radius)
-                nodes.Add(p);
+            if (Math.Abs(p.X - s.X) >= s.Half - BallPhysics.Radius ||
+                Math.Abs(p.Y) >= hole.Length / 2 - BallPhysics.Radius) return;
+            // Many overlapping posts approximate one rail. A waypoint inside another
+            // post has no visible edge. Keep borderline cases for the segment test.
+            foreach (var obstacle in barriers)
+            {
+                if (obstacle.Kind != "post") continue;
+                float r = obstacle.Width / 2 + Clearance - .01f;
+                if (Vector2.DistanceSquared(p, new(obstacle.X, obstacle.Z)) < r * r) return;
+            }
+            nodes.Add(p);
         }
     }
 
@@ -127,7 +137,7 @@ internal static class BotCaddie
         }
     }
 
-    private static bool Visible(Hole hole, IReadOnlyList<Obstacle> barriers, Vector2 start, Vector2 end)
+    private static bool Visible(Hole hole, Obstacle[] barriers, Vector2 start, Vector2 end)
     {
         foreach (var s in hole.Track.Sections)
         {

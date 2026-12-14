@@ -80,7 +80,8 @@ export function daylight(scene, renderer, preview) {
     }),
   );
   sky.frustumCulled = false;
-  sky.renderOrder = -2;
+  // Run the procedural sky shader only where no opaque object was drawn.
+  sky.renderOrder = 10;
   scene.add(sky, sun, hemi);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;

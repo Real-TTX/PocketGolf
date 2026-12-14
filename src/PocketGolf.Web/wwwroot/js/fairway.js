@@ -1,9 +1,25 @@
 import * as T from '../lib/three/three.module.js';
 
+// Reuse a single tile of random values across all holes. Each sample of grass
+// or wood grain used to compute four hashes per pixel, even for distant grass.
+const noise = new Uint8Array(256 * 256);
+let seed = 0x6ab163f;
+for (let i = 0; i < noise.length; i++) {
+  seed ^= seed << 13;
+  seed ^= seed >>> 17;
+  seed ^= seed << 5;
+  noise[i] = seed & 255;
+}
+const texture = new T.DataTexture(noise, 256, 256, T.RedFormat);
+texture.magFilter = texture.minFilter = T.LinearFilter;
+texture.wrapS = texture.wrapT = T.RepeatWrapping;
+texture.needsUpdate = true;
+
 // All static surfaces share a draw call. Use continuous world coordinates so
 // seams don't show up when the player aims across a bend or changes elevation.
 export function finishFairway(material, hole) {
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.grainMap = { value: texture };
     shader.uniforms.cupCenter = { value: new T.Vector2(hole.cup.x, hole.cup.z) };
     shader.uniforms.cupRadius = { value: hole.cupRadius };
     shader.uniforms.halfLength = { value: hole.length * 0.5 };
@@ -25,17 +41,10 @@ export function finishFairway(material, hole) {
       uniform vec2 cupCenter;
       uniform float cupRadius;
 
-      float speck(vec2 cell) {
-        vec3 p=fract(vec3(cell.xyx)*vec3(.1031,.103,.0973));
-        p+=dot(p,p.yzx+33.33);
-        return fract((p.x+p.y)*p.z);
-      }
+      uniform sampler2D grainMap;
 
       float grain(vec2 pos){
-        vec2 cell=floor(pos), f=fract(pos);
-        f=f*f*(3.-2.*f);
-        return mix(mix(speck(cell),speck(cell+vec2(1.,0.)),f.x),
-                   mix(speck(cell+vec2(0.,1.)),speck(cell+vec2(1.)),f.x),f.y);
+        return texture2D(grainMap, (pos+.5)/256.).r;
       }
     ` +
       shader.fragmentShader.replace(
@@ -57,7 +66,7 @@ export function finishFairway(material, hole) {
             float mowing = 1.+.085*(stripe.x + stripe.y - 1.);
             float mottling = grain(ground*1.6)*.085 + grain(ground*.48)*.09;
             float tuft = grain(cut*vec2(30.,18.)) - .5;
-            float blade = speck(floor(cut*vec2(63.,35.))) - .5;
+            float blade = grain(floor(cut*vec2(63.,35.))) - .5;
             float pile = .35*tuft*(1.-smoothstep(.017,.072,pixel))
                        + .30*blade*(1.-smoothstep(.009,.034,pixel));
             float green = smoothstep(1.6,1.76,cupDistance);

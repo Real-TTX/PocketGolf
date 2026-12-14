@@ -68,6 +68,14 @@ export class Sightline {
     const geo = mesh.geometry;
     if (!geo.boundingBox) geo.computeBoundingBox();
     box.copy(geo.boundingBox).applyMatrix4(mesh.matrixWorld);
+    if (geo.userData.parts) {
+      if (!this.bounds.intersectsBox(box)) return false;
+      for (const part of geo.userData.parts) {
+        box.copy(part.bounds).applyMatrix4(mesh.matrixWorld);
+        if (this.blocked(geo, box, part.start, part.count, mesh.matrixWorld)) return true;
+      }
+      return false;
+    }
     return this.blocked(geo, box, 0, geo.index?.count ?? geo.attributes.position.count, mesh.matrixWorld);
   }
 }
