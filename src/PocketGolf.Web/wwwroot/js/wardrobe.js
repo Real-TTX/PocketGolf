@@ -2,6 +2,7 @@ import * as T from '../lib/three/three.module.js';
 import { skins, makeBall, removeBall, ballEffects } from './course.js';
 import { clubs, Putter } from './putter.js';
 import { CupFinish } from './cup-finish.js';
+import { BallTrail } from './ball-trail.js';
 import { dropMs, finishEndMs, sampleSink, startSink } from './cup.js';
 
 function element(tag, className, text) {
@@ -15,6 +16,32 @@ function element(tag, className, text) {
 // Keep one small fitting-room renderer, sharing the game models and paint. Render
 // only while the equipment dialog is open, including when a match is paused.
 let studio;
+const rollMs = 1520;
+const trailEndMs = rollMs + 1020;
+
+// Recreate the same short curved putt for every paint, including a seekable
+// still frame for players who have reduced motion enabled.
+function showTrail(scene, ball, camera, age, reduced) {
+  const trail = (ball.trail ??= new BallTrail(scene, ball.id));
+  const span = Math.min(4.65, camera.right - 0.74);
+  const pos = ball.root.position;
+  const end = Math.min(age, rollMs);
+  trail.clear();
+  for (let t = 0; ; t += 25) {
+    const time = Math.min(t, end);
+    const f = 1 - (1 - time / rollMs) ** 1.4;
+    pos.set(span * (2 * f - 1), 0, -0.46 * Math.sin(f * 2 * Math.PI));
+    trail.sample(pos, 5, time);
+    if (t >= end) break;
+  }
+  if (age > rollMs) trail.sample(pos, 0, age);
+  ball.root.visible = true;
+  ball.shadow.visible = false;
+  ball.root.scale.setScalar(1);
+  ball.mesh.rotation.set(0.13, 0.28, -(pos.x + span) / 0.31);
+  ballEffects(ball, camera, age * 0.001, age < rollMs ? 6 : 0, 0, 1, true, reduced);
+  trail.draw(camera, age, true);
+}
 function practiceGreen(scene) {
   const green = new T.Group();
   for (const [inner, outer, height, color] of [
@@ -61,7 +88,7 @@ function createStudio() {
     spiral = startSink(cup, from, from, true);
   let green;
   let ball;
-  function paint(skin, club, seconds, reduced, demoTime, age) {
+  function paint(skin, club, seconds, reduced, demoTime, age, previewTrail) {
     if (ball?.id !== skin) {
       if (ball) removeBall(scene, ball);
       ball = makeBall(skin);
@@ -82,6 +109,20 @@ function createStudio() {
       demo.right = (demo.top * w) / h;
       demo.left = -demo.right;
       demo.updateProjectionMatrix();
+    }
+    if (green) green.visible = false;
+    if (age == null || previewTrail) finish.hide();
+    if (age != null && previewTrail) {
+      putter.root.visible = putter.impact.visible = false;
+      demo.position.set(0, 2.95, 4.5);
+      demo.lookAt(0, 0.33, 0);
+      showTrail(scene, ball, demo, age, reduced);
+      renderer.render(scene, demo);
+      return;
+    }
+    if (ball.trail?.points.length) {
+      ball.trail.clear();
+      ball.trail.draw(demo, 0, false);
     }
     if (age != null) {
       green ??= practiceGreen(scene);
@@ -110,8 +151,6 @@ function createStudio() {
       renderer.render(scene, demo);
       return;
     }
-    if (green) green.visible = false;
-    if (finish.current) finish.hide();
     ball.root.visible = ball.shadow.visible = putter.root.visible = putter.impact.visible = true;
     ball.root.position.set(-0.74, 0, 0);
     ball.root.scale.setScalar(1.12);
@@ -132,8 +171,9 @@ export function wardrobePanel({ skin, club, onChange }) {
   const panel = element('section', 'kit');
   const preview = element('div', 'kit-preview');
   const replay = element('button', 'kit-replay', 'Einlochen');
-  replay.hidden = true;
-  preview.append(replay);
+  const trail = element('button', 'kit-trail', 'Spur');
+  replay.hidden = trail.hidden = true;
+  preview.append(trail, replay);
   const caption = element('div', 'kit-caption');
   caption.setAttribute('aria-live', 'polite');
   const tabs = element('div', 'kit-tabs');
@@ -146,11 +186,13 @@ export function wardrobePanel({ skin, club, onChange }) {
 
   let showingClubs = false;
   let replayAt = null;
+  let previewTrail = false;
   let selectedAt = 0;
   function select() {
     replayAt = null;
-    replay.hidden = showingClubs || studio?.canvas.parentNode !== preview;
+    replay.hidden = trail.hidden = showingClubs || studio?.canvas.parentNode !== preview;
     replay.textContent = 'Einlochen';
+    trail.textContent = 'Spur';
     selectedAt = performance.now();
     caption.textContent = skins[skin].label + '  /  ' + clubs[club].label;
     preview.style.setProperty('--swatch', skins[skin].color);
@@ -202,21 +244,27 @@ export function wardrobePanel({ skin, club, onChange }) {
   };
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  replay.onclick = () => {
-    replayAt = reduced && replayAt != null ? null : performance.now();
-    replay.textContent = reduced && replayAt != null ? 'Zurück' : 'Einlochen';
+  function play(showTrail) {
+    replayAt = reduced && replayAt != null && previewTrail === showTrail ? null : performance.now();
+    previewTrail = showTrail;
+    const still = reduced && replayAt != null;
+    replay.textContent = still && !showTrail ? 'Zurück' : 'Einlochen';
+    trail.textContent = still && showTrail ? 'Zurück' : 'Spur';
     render();
-  };
+  }
+  replay.onclick = () => play(false);
+  trail.onclick = () => play(true);
   let last = 0;
   function render(now = performance.now()) {
     if (!panel.isConnected || !panel.closest('dialog[open]')) return false;
     last = now;
     if (studio?.canvas.parentNode === preview) {
       const demoTime = showingClubs ? Math.max(0, now - selectedAt) * 0.001 : 0;
-      if (replayAt != null && !reduced && now - replayAt >= finishEndMs) replayAt = null;
-      const age =
-        replayAt == null ? null : reduced ? (skin === 'cosmic' ? 350 : 877) : Math.max(0, now - replayAt);
-      studio.paint(skin, club, reduced ? 0 : now * 0.001, reduced, demoTime, age);
+      if (replayAt != null && !reduced && now - replayAt >= (previewTrail ? trailEndMs : finishEndMs))
+        replayAt = null;
+      const still = previewTrail ? 1100 : skin === 'cosmic' ? 350 : 877;
+      const age = replayAt == null ? null : reduced ? still : Math.max(0, now - replayAt);
+      studio.paint(skin, club, reduced ? 0 : now * 0.001, reduced, demoTime, age, previewTrail);
     }
     return true;
   }
@@ -231,7 +279,7 @@ export function wardrobePanel({ skin, club, onChange }) {
       studio ??= createStudio();
       studio.canvas.setAttribute('aria-hidden', 'true');
       preview.append(studio.canvas);
-      replay.hidden = showingClubs;
+      replay.hidden = trail.hidden = showingClubs;
       render();
       if (!reduced) requestAnimationFrame(frame);
     } catch {

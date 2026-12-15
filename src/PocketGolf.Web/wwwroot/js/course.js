@@ -6,6 +6,8 @@ import { daylight } from './daylight.js';
 import { Putter, surface } from './putter.js';
 import { spectatorTarget, witnessedStroke } from './spectator.js';
 import { Feedback, contacts, renderLag } from './feedback.js';
+import { BallTrail } from './ball-trail.js';
+import { rollingSpeed } from './trail-path.js';
 import { Orbit } from './orbit.js';
 import { CameraFades } from './sightline.js';
 import { RenderBudget } from './render-budget.js';
@@ -203,7 +205,14 @@ export function ballEffects(b, camera, seconds, vx, vz, visibility, detail, redu
     b.glow.scale.setScalar((b.planet ? 1.35 : 1.2) * visibility);
     b.glow.visible = visibility > 0.05;
   }
-  b.planet?.update(camera, seconds, visibility, detail, b.root.position, reduced ? null : b.wake);
+  b.planet?.update(
+    camera,
+    seconds,
+    visibility,
+    detail,
+    b.root.position,
+    !reduced && b.trail?.rolling ? b.trail.points : null,
+  );
   const show = detail && visibility > 0.12;
   if (b.particles) {
     b.particles.visible = show;
@@ -237,6 +246,7 @@ export function removeBall(scene, b) {
   b.mesh.material.dispose();
   b.shadow.material.dispose();
   b.planet?.dispose();
+  b.trail?.dispose();
   if (b.particles) {
     b.particles.geometry.dispose();
     b.particles.material.dispose();
@@ -376,7 +386,6 @@ export class CourseView {
           b.root.position.copy(old.root.position);
           b.mesh.quaternion.copy(old.mesh.quaternion);
           removeBall(this.scene, old);
-          this.feedback.remove(p.id);
         } else b.root.position.set(p.x, p.y || 0, p.z);
         if (!this.preview) b.tag = nameplate(this.canvas, p);
         this.scene.add(b.root);
@@ -408,7 +417,7 @@ export class CourseView {
           if (!this.reduced) this.feedback.rim(this.actors.cup, hit, hit.strength, hit.delay);
         } else if (relocated) {
           b.path.length = 0;
-          this.feedback.remove(p.id);
+          b.trail?.clear();
           if (!this.reduced) this.feedback.burst(new T.Vector3(p.x, p.y, p.z), 'arrival', hit ? 0.3 : 0.9);
         } else if (hit) {
           if (!this.reduced && hit.first === p) this.feedback.contact(hit);
@@ -431,7 +440,6 @@ export class CourseView {
     for (const [key, b] of this.balls)
       if (!present.has(key)) {
         removeBall(this.scene, b);
-        this.feedback.remove(key);
         this.balls.delete(key);
       }
   }
@@ -473,7 +481,10 @@ export class CourseView {
         next = b.path[1];
       const age = now - b.holedAt;
       if (b.sink && (age < 1600 || finished)) nearest = 0;
-      if (b.sink?.done) continue;
+      if (b.sink?.done) {
+        if (b.trail?.points.length) b.trail.sample(b.root.position, 0, now);
+        continue;
+      }
       b.root.visible = !b.player.holed;
       if (b.sink) {
         const pose = sampleSink(b.sink, age);
@@ -516,10 +527,13 @@ export class CourseView {
       b.shadow.material.opacity = (atLip * 0.95) / (1 + clearance * 0.43);
       b.shadow.scale.setScalar(0.52 + Math.min(0.42, 0.12 * clearance));
       if (!this.preview && !this.reduced) {
-        const style = skins[b.id] || skins.classic;
         const speed =
-          b.player.holed || Math.hypot(distance, clearance) < cup.radius + 1.1 ? 0 : Math.hypot(vx, vz);
-        b.wake = this.feedback.trail(b.player.id, pos, speed, style, now);
+          b.player.holed || Math.hypot(distance, clearance) < cup.radius + 0.46 ? 0 : Math.hypot(vx, vz);
+        if (speed >= rollingSpeed) b.trail ??= new BallTrail(this.scene, b.id);
+        if (b.trail && (speed >= rollingSpeed || b.trail.points.length)) {
+          const grounded = !b.player.airborne && Math.abs(pos.y - floor) < 0.09;
+          b.trail.sample(pos, speed, now, floor, Math.abs(slope) < 2 ? slope : 0, grounded);
+        }
       }
       this.spinAxis.set(pos.z - oldZ, 0, oldX - pos.x);
       const travel = this.spinAxis.length();
@@ -548,12 +562,15 @@ export class CourseView {
       this.finish.show(scorer.id, cup, now - scorer.holedAt, this.camera, scale);
     } else if (this.finish.current) this.finish.hide();
     for (const b of this.balls.values()) {
-      if (!b.root.visible || (!b.glow && !b.particles)) continue;
+      const showBall = b.root.visible && (b.glow || b.particles);
+      if (!showBall && !b.trail) continue;
       const detail =
         !this.overhead &&
         !this.preview &&
         (b === subject ||
           (this.budget.level < 2 && this.camera.position.distanceToSquared(b.root.position) < 400));
+      b.trail?.draw(this.camera, now, detail);
+      if (!showBall) continue;
       ballEffects(
         b,
         this.camera,

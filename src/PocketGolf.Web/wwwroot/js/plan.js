@@ -3,6 +3,7 @@ import { paintShortcut } from './shortcuts.js';
 import { cupPlacement, hazardPose, sample } from './track.js';
 import { ballRadius, dropMs, finishEndMs, justScored, sampleSink, startSink, suctionMs } from './cup.js';
 import { paintFinish } from './plan-finish.js';
+import { paintTrails, resetTrails } from './plan-trails.js';
 // Readable overhead view for browsers without accelerated WebGL.
 import { looks } from './world.js';
 import { skins } from './course.js';
@@ -67,16 +68,19 @@ export class PlanView {
     this.overhead = true;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.sinks = new Map();
+    this.trails = new Map();
   }
   setCourse(theme, h) {
     this.state = null;
     this.stroke = null;
     this.sinks.clear();
+    this.trails.clear();
     this.h = h;
     this.cup = cupPlacement(h);
     this.colors = looks[theme] || looks.alpine;
   }
   frame(state, id, angle, enabled) {
+    resetTrails(this.trails, this.state, state);
     const previous = witnessedStroke(this.state, state, id);
     if (previous) this.stroke = { previous, pose: state.putter, at: performance.now() };
     // Only animate a witnessed score. A resumed room can already have holed players.
@@ -191,6 +195,8 @@ export class PlanView {
         ctx.globalAlpha = 1;
       }
     }
+    if (this.reduced.matches) this.trails.clear();
+    else paintTrails(ctx, circle, this.trails, lane, this.state);
     this.drawCup(circle);
     for (const b of this.state.players) {
       if (b.id === this.id && this.enabled && !b.holed) {

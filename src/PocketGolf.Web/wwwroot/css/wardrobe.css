@@ -31,9 +31,8 @@
     #0c202a;
 }
 .kit-preview canvas { display: block; width: 100%; height: 100%; }
-.kit-replay {
+.kit-replay, .kit-trail {
   position: absolute;
-  right: 7px;
   bottom: 7px;
   padding: 6px 10px;
   color: #efffa9;
@@ -42,8 +41,10 @@
   border-radius: 9px;
   font: 700 12px/1.12 var(--body, system-ui);
 }
-.kit-replay::before { content: '▶'; font-size: 10px; margin-right: 5px; }
-.kit-replay:hover { background: #245550; }
+.kit-trail { left: 7px; }
+.kit-replay { right: 7px; }
+.kit-replay::before, .kit-trail::before { content: '▶'; font-size: 10px; margin-right: 5px; }
+.kit-replay:hover, .kit-trail:hover { background: #245550; }
 .kit-caption {
   font: italic 800 24px/1.1 var(--display);
   text-transform: uppercase;

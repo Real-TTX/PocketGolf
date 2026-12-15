@@ -251,15 +251,19 @@ export function planetSystem(map) {
         (i % 3 === 1 ? 0.072 : 0.031) * (0.25 + 0.83 * glow),
       );
     }
-    // Sample the rendered path so the dust follows bounces, skips and slopes.
-    const count = path?.length > 1 ? wake : 0;
+    // Keep fine orbital dust near the planet. The wider trail stays in
+    // world space and continues fading after the planet has disappeared.
+    const tail = (path?.length || 0) - 1;
+    let segments = 0;
+    while (segments < 7 && segments < tail && path[tail - segments].link !== false) segments++;
+    const count = segments ? wake : 0;
     for (let i = 0; i < count; i++) {
       const age = (seconds * 3.8 + i / wake) % 1;
-      const sample = age * (path.length - 1);
+      const sample = age * segments;
       const j = Math.floor(sample),
         t = sample - j;
-      const from = path[j],
-        to = path[j + 1];
+      const from = path[tail - j],
+        to = path[tail - j - 1];
       const a = age * 5 + i * 2.4;
       const spread = 0.17 + age * 0.19;
       sprite(
