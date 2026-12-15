@@ -81,6 +81,8 @@ Auf den Bahnen 5, 7 und 9 warten diese Abkürzungen und Hindernisse.
 
 Unter **Ausrüstung** kannst du zwölf Kugeln mit sieben Schlägern kombinieren. Die Vorschau zeigt beide zusammen. Deine Auswahl bleibt im Browser gespeichert. Beim Zuschauen im Duell und im Modus **Nacheinander** folgt die Kamera der aktiven Kugel. Du siehst, wie der Spieler seinen Schläger ausrichtet, ausholt und schlägt.
 
+Mit **Galaxie** spielst du einen kleinen Gasplaneten mit Ringen, Mond und Sternenstaub. Auch die anderen Effektkugeln tragen eigene Details wie Eiskristalle, Blitze oder Blütenblätter. Clubweiß und Achter bleiben schlicht. Die Effekte verändern weder den Kugelradius noch das Rollverhalten. Am Loch ziehen sie sich zurück. Wenn auf deinem Gerät reduzierte Bewegung eingestellt ist, bleiben die Verzierungen ruhig und die Leuchtspuren entfallen.
+
 ## Eigene Bahnen
 
 Im **Bahneditor** gibt es drei Speicherplätze im aktuellen Browser. Jeder Kurs hat eine bis neun Bahnen. Wähle eine Spielwelt und passe Länge, Breite, Brücke oder Tunnel an. Verschiebe die fünf Punkte für Kurven und ändere die Höhe des ausgewählten Punktes. Wähle ein Bauteil und tippe auf die Bahn. Ein Portal braucht einen Ein- und einen Ausgang. Rot markierte Teile stehen zu dicht zusammen.

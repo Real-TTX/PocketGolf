@@ -42,10 +42,10 @@ test('club lights build with charge and the hit burst is transient and respects 
   assert.equal(putter.burst.visible, false);
 });
 
-test('each decorated ball has one finite particle batch, invisible when stationary or near the cup', () => {
+test('element effects share one batch per ball and remain visible at rest', () => {
   for (const style of Object.values(skins)) {
     const mesh = flecks(style);
-    if (!style.trail) {
+    if (!style.trail || style === skins.cosmic) {
       assert.equal(mesh, undefined);
       continue;
     }
@@ -53,7 +53,7 @@ test('each decorated ball has one finite particle batch, invisible when stationa
     animateFlecks(mesh, style, 0.21, 20, -8, 1);
     assert.ok(mesh.visible && mesh.instanceMatrix.array.every(Number.isFinite));
     animateFlecks(mesh, style, 0.31, 0, 0, 0);
-    assert.equal(mesh.visible, false);
+    assert.ok(mesh.visible && mesh.instanceMatrix.array.every(Number.isFinite));
     mesh.dispose();
     mesh.geometry.dispose();
     mesh.material.dispose();

@@ -215,21 +215,54 @@ export class Feedback {
       this.spray.instanceColor.needsUpdate = true;
     }
   }
-  trail(id, pos, speed, color, now, boost) {
+  trail(id, pos, speed, style, now) {
+    const boost = !!(style.effect || style.trail);
+    const cosmic = style.effect === 'stars';
     let ribbon = this.trails.get(id);
     if (!ribbon) {
       if (speed < 4) return;
       const geo = new T.BufferGeometry(),
         indices = [];
-      for (let i = 0; i < 17; i++) {
-        const j = i * 2;
-        indices.push(j, j + 1, j + 2, j + 2, j + 1, j + 3);
+      // Fade the edges into the green. A split spectrum runs down the
+      // planetary wake, using the same single strip as an ordinary trail.
+      const tint = style.trail || style.color;
+      const bands = cosmic
+        ? [
+            [-1, '#623bff', 0],
+            [-0.62, '#875bfc', 0.62],
+            [-0.37, '#ff78cf', 0.96],
+            [-0.19, '#6434bc', 0.84],
+            [0, '#fff0d4', 1],
+            [0.2, '#4CE5FF', 1],
+            [0.6, '#3376ea', 0.68],
+            [1, '#212be0', 0],
+          ]
+        : [
+            [-1, tint, 0],
+            [-0.55, tint, 0.76],
+            [0, boost ? '#fff7de' : tint, 1],
+            [0.55, tint, 0.76],
+            [1, tint, 0],
+          ];
+      const n = bands.length;
+      const rgba = new T.BufferAttribute(new Float32Array(18 * n * 4), 4);
+      const color = new T.Color();
+      for (let i = 0; i < 18 * n; i++) {
+        color.set(bands[i % n][1]);
+        rgba.setXYZ(i, color.r, color.g, color.b);
+        if (i < n || !(i % n)) continue;
+        indices.push(i - n - 1, i - n, i - 1, i - 1, i - n, i);
       }
       geo.setIndex(indices);
-      geo.setAttribute('position', new T.BufferAttribute(new Float32Array(18 * 6), 3));
+      geo.setAttribute('color', rgba.setUsage(T.DynamicDrawUsage));
+      geo.setAttribute(
+        'position',
+        new T.BufferAttribute(new Float32Array(18 * n * 3), 3).setUsage(T.DynamicDrawUsage),
+      );
       const mat = new T.MeshBasicMaterial({
         transparent: true,
-        opacity: 0.46,
+        vertexColors: true,
+        opacity: cosmic ? 0.94 : boost ? 0.79 : 0.46,
         side: T.DoubleSide,
         depthWrite: false,
         forceSinglePass: true,
@@ -237,41 +270,43 @@ export class Feedback {
       const mesh = new T.Mesh(geo, mat);
       mesh.frustumCulled = false;
       this.scene.add(mesh);
-      ribbon = { mesh, points: [] };
+      ribbon = { mesh, points: [], bands };
       this.trails.set(id, ribbon);
     }
-    const { mesh, points } = ribbon;
+    const { mesh, points, bands } = ribbon;
     const prev = points[0];
     // Let the old trail fade, but never join it across a gap over the cup.
     if (prev && (pos.distanceToSquared(prev) > 12 || (ribbon.paused && speed > 3.7))) points.length = 0;
     ribbon.paused = speed <= 3.7;
     if (speed > 3.7 && (!prev || now - prev.time > 9)) {
-      const pt = pos.clone();
+      const pt = points.length === 18 ? points.pop().copy(pos) : pos.clone();
       pt.time = now;
       points.unshift(pt);
     }
-    if (points.length > 18) points.pop();
     const life = boost ? 255 : 171;
     while (points.length && now - points.at(-1).time > life) points.pop();
     mesh.visible = points.length > 1;
     if (!mesh.visible) return;
     const attr = mesh.geometry.attributes.position;
-    mesh.material.color.set(color);
-    mesh.material.opacity = boost ? 0.72 : 0.46;
+    const rgba = mesh.geometry.attributes.color;
     for (let i = 0; i < points.length; i++) {
       const pt = points[i],
         a = points[Math.max(0, i - 1)],
         b = points[Math.min(points.length - 1, i + 1)];
       const dx = a.x - b.x,
         dz = a.z - b.z;
-      const width =
-        ((boost ? 0.18 : 0.11) * Math.pow(1 - (now - pt.time) / life, 1.3)) /
-        Math.max(0.001, Math.hypot(dx, dz));
-      attr.setXYZ(2 * i, pt.x - dz * width, pt.y + 0.29, pt.z + dx * width);
-      attr.setXYZ(2 * i + 1, pt.x + dz * width, pt.y + 0.29, pt.z - dx * width);
+      const fade = 1 - (now - pt.time) / life;
+      const width = ((cosmic ? 0.37 : boost ? 0.22 : 0.13) * fade) / Math.max(0.001, Math.hypot(dx, dz));
+      for (let k = 0; k < bands.length; k++) {
+        const offset = width * bands[k][0];
+        const index = i * bands.length + k;
+        attr.setXYZ(index, pt.x + dz * offset, pt.y + 0.29, pt.z - dx * offset);
+        rgba.setW(index, fade * bands[k][2]);
+      }
     }
-    attr.needsUpdate = true;
-    mesh.geometry.setDrawRange(0, 6 * (points.length - 1));
+    attr.needsUpdate = rgba.needsUpdate = true;
+    mesh.geometry.setDrawRange(0, 6 * (points.length - 1) * (bands.length - 1));
+    return points;
   }
   remove(id) {
     const ribbon = this.trails.get(id);

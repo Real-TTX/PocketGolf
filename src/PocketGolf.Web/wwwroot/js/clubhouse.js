@@ -1,6 +1,7 @@
 import { sample } from './track.js';
 import { CourseView, skins } from './course.js';
 import { looks } from './world.js';
+import { drawPlanet } from './planet-icon.js';
 
 const showcase = {
   harbor: 9,
@@ -409,13 +410,15 @@ export function clubhouse(read, act) {
     panel(left, header, skinW, topH, hover ? '#31534c' : '#102e32ee', 11, hover ? lime : '#ffffff46');
     const bx = left + (skinW < 74 ? skinW / 2 : Math.max(15, skinW * 0.17)),
       by = header + topH / 2;
-    const ball = skins[m.skin] || skins.classic;
-    const sphere = ctx.createRadialGradient(bx - 3, by - 4, 2, bx, by, 11);
-    sphere.addColorStop(0, '#ffffff');
-    sphere.addColorStop(0.45, ball.color);
-    sphere.addColorStop(1, '#789496');
-    disc(bx, by, 10, sphere);
-    if (ball.mark) text(ball.mark, bx, by, 10, dark, 'center');
+    if (m.skin !== 'cosmic' || !drawPlanet(ctx, bx, by, mobile ? 6.5 : 8, invalidate)) {
+      const ball = skins[m.skin] || skins.classic;
+      const sphere = ctx.createRadialGradient(bx - 3, by - 4, 2, bx, by, 11);
+      sphere.addColorStop(0, '#ffffff');
+      sphere.addColorStop(0.45, ball.color);
+      sphere.addColorStop(1, '#789496');
+      disc(bx, by, 10, sphere);
+      if (ball.mark) text(ball.mark, bx, by, 10, dark, 'center');
+    }
     if (skinW >= 74)
       text('Ausrüstung', left + skinW * 0.641, by, mobile ? 11 : 14, cream, 'center', false, skinW * 0.62);
     const editor = m.editor && m.page === 'home';
@@ -520,7 +523,8 @@ export function clubhouse(read, act) {
         const col = width / columns;
         const x = p + col * (i % columns),
           y = rosterY + Math.floor(i / columns) * spacing + spacing * 0.43;
-        disc(x + 8, y, 6.8, (skins[player.skin] || skins.classic).color);
+        if (player.skin !== 'cosmic' || !drawPlanet(ctx, x + 8, y, 6.8, invalidate))
+          disc(x + 8, y, 6.8, (skins[player.skin] || skins.classic).color);
         text(
           player.name + (player.isBot ? ' · Bot' : ''),
           x + 23,

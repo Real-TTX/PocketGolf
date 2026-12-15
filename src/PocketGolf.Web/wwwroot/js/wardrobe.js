@@ -1,6 +1,5 @@
 import * as T from '../lib/three/three.module.js';
-import { skins, makeBall, removeBall } from './course.js';
-import { animateFlecks } from './finishes.js';
+import { skins, makeBall, removeBall, ballEffects } from './course.js';
 import { clubs, Putter } from './putter.js';
 
 function element(tag, className, text) {
@@ -54,17 +53,9 @@ function createStudio() {
     putter.equip(club);
     putter.root.rotation.y = 0.44 + Math.sin(seconds * 1.21) * 0.21;
     putter.club.stripe.emissiveIntensity = 0.6 + Math.sin(seconds * 3) * 0.38;
-    ball.mesh.rotation.set(-0.34, Math.sin(seconds * 1.25) * 0.6, -0.08);
-    if (ball.flame) {
-      ball.flame.position.set(0, 0.66, 0);
-      ball.flame.scale.set(0.49, 0.68 + Math.sin(seconds * 9) * 0.08, 1);
-      ball.sparks.forEach((s, i) => {
-        const a = (seconds * 1.4 + i * 0.25) % 1;
-        s.position.set(Math.sin(i + a * 4) * 0.14, 0.3 + 0.8 * a, Math.cos(i) * 0.1);
-        s.scale.setScalar(0.33 * (1 - a));
-      });
-    }
-    animateFlecks(ball.particles, skins[skin], seconds, 0, 0, reduced ? 0 : 0.74);
+    if (ball.planet) ball.mesh.rotation.set(-0.08, seconds * 0.31, 0.33, 'ZXY');
+    else ball.mesh.rotation.set(-0.34, Math.sin(seconds * 1.25) * 0.6, -0.08);
+    ballEffects(ball, camera, seconds, 0, 0, 1, true, reduced);
     renderer.render(scene, camera);
   }
   return { canvas: renderer.domElement, paint };

@@ -221,9 +221,11 @@ $('help').onclick = help;
 function playerBall(id) {
   const s = skins[id] || skins.classic,
     node = elem('span', s.mark, 'playerball');
+  node.dataset.skin = id;
   node.style.setProperty('--ball', s.color);
   node.setAttribute('aria-hidden', 'true');
-  if (s.effect) node.style.boxShadow = '0 0 9px ' + s.color + ', inset -3px -4px 5px #58452255';
+  if (s.effect && id !== 'cosmic')
+    node.style.boxShadow = '0 0 9px ' + s.color + ', inset -3px -4px 5px #58452255';
   return node;
 }
 function wardrobe() {

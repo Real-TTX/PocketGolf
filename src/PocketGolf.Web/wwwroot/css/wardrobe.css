@@ -88,7 +88,20 @@
   box-shadow: inset -4px -6px 6px #08172756, 1px 3px 4px #04192482;
   background: radial-gradient(circle at 28% 22%, #ffffffed 0%, #fff5 16%, transparent 46%), var(--swatch);
 }
-[data-id='eightball'] .kit-ball, [data-id='cosmic'] .kit-ball { color: #fff; }
+[data-id='eightball'] .kit-ball { color: #fff; }
+[data-id='cosmic'] .kit-ball, .playerball[data-skin='cosmic'] {
+  position: relative;
+  color: transparent;
+  box-shadow: none;
+  background: none;
+}
+[data-id='cosmic'] .kit-ball::before, .playerball[data-skin='cosmic']::before {
+  content: '';
+  position: absolute;
+  inset: -25% -50%;
+  background: url(../img/galaxie.svg) center / contain no-repeat;
+  pointer-events: none;
+}
 .kit-glow { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--swatch) 42%, transparent)); }
 .kit-head {
   position: relative;

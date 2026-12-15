@@ -1,5 +1,6 @@
 import * as T from '../lib/three/three.module.js';
 import { skins, paint, flecks, animateFlecks } from './finishes.js';
+import { planetSystem } from './planet.js';
 import { animatedWorld, courseMesh } from './world.js';
 import { daylight } from './daylight.js';
 import { Putter, surface } from './putter.js';
@@ -17,35 +18,7 @@ const ballGeometry = new T.SphereGeometry(ballRadius, 48, 32);
 const diskGeometry = new T.CircleGeometry(1, 28);
 const mats = new Map(),
   haloMats = new Map();
-let fireMaterial, dimples;
-function flames() {
-  if (!fireMaterial) {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 100;
-    const ctx = c.getContext('2d'),
-      gradient = ctx.createLinearGradient(0, 4, 0, 96);
-    gradient.addColorStop(0, '#ff5531dc');
-    gradient.addColorStop(0.55, '#ff962ee8');
-    gradient.addColorStop(1, '#fff278eb');
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.moveTo(32, 97);
-    ctx.bezierCurveTo(10, 94, 4, 78, 10, 57);
-    ctx.bezierCurveTo(18, 65, 21, 66, 21, 70);
-    ctx.bezierCurveTo(17, 44, 40, 26, 34, 2);
-    ctx.bezierCurveTo(55, 23, 36, 47, 45, 57);
-    ctx.quadraticCurveTo(53, 53, 54, 39);
-    ctx.bezierCurveTo(65, 64, 59, 90, 32, 97);
-    ctx.fill();
-    fireMaterial = new T.SpriteMaterial({
-      map: new T.CanvasTexture(c),
-      transparent: true,
-      depthWrite: false,
-    });
-  }
-  return new T.Sprite(fireMaterial);
-}
+let dimples;
 function ballMaterial(id) {
   if (mats.has(id)) return mats.get(id);
   const s = skins[id] || skins.classic,
@@ -84,18 +57,23 @@ function ballMaterial(id) {
       ctx.fillStyle = '#292d39';
       ctx.fillText(s.mark, x, 126);
     }
-  // Surface relief and painted dimple shading are identical across the whole collection.
-  dimples ??= buildDimples();
-  ctx.drawImage(dimples.shading, 0, 0);
+  const planet = id === 'cosmic';
+  const smooth = planet || id === 'ember';
+  if (!smooth) {
+    dimples ??= buildDimples();
+    ctx.drawImage(dimples.shading, 0, 0);
+  }
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = T.RepeatWrapping;
   const material = new T.MeshStandardMaterial({
     map,
-    bumpMap: dimples.bumpMap,
+    bumpMap: smooth ? null : dimples.bumpMap,
     bumpScale: 0.06,
-    roughness: 0.32,
-    emissive: s.effect ? s.color : '#000000',
-    emissiveIntensity: s.trail ? 0.075 : s.effect ? 0.22 : 0,
+    roughness: planet ? 0.56 : 0.32,
+    emissiveMap: smooth ? map : null,
+    emissive: smooth ? '#ffffff' : s.effect ? s.color : '#000000',
+    emissiveIntensity: planet ? 0.26 : id === 'ember' ? 0.58 : s.trail ? 0.075 : s.effect ? 0.22 : 0,
   });
   mats.set(id, material);
   return material;
@@ -139,10 +117,24 @@ function haloMaterial(id) {
     g = ctx.createRadialGradient(32, 32, 1, 32, 32, 31);
   g.addColorStop(0, s.color + 'e6');
   g.addColorStop(0.38, s.color + '90');
+  if (id === 'cosmic') {
+    g.addColorStop(0.465, '#aafffff4');
+    g.addColorStop(0.525, '#63beff9d');
+    g.addColorStop(0.65, '#695aff68');
+  }
   g.addColorStop(1, s.color + '00');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
-  const m = new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthWrite: false, transparent: true });
+  // Soften the bottom of the billboard before it intersects the turf.
+  const fade = ctx.createLinearGradient(0, 39, 0, 48);
+  fade.addColorStop(0, '#fff');
+  fade.addColorStop(1, '#fff0');
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 64, 64);
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  const m = new T.SpriteMaterial({ map, depthWrite: false, transparent: true });
   haloMats.set(id, m);
   return m;
 }
@@ -182,26 +174,44 @@ export function makeBall(id) {
   shadow.position.set(0.085, 0.021, 0.075);
   shadow.rotation.x = -Math.PI / 2;
   root.add(shadow);
-  const sparks = [];
-  let flame, glow;
+  let glow;
   if (s.effect) {
     glow = new T.Sprite(haloMaterial(id));
     glow.position.y = 0.32;
     glow.scale.setScalar(1.2);
     root.add(glow);
-    if (s.effect === 'fire') {
-      flame = flames();
-      root.add(flame);
-      for (let i = 0; i < 4; i++) {
-        const spark = new T.Sprite(haloMaterial(id));
-        root.add(spark);
-        sparks.push(spark);
-      }
-    }
   }
   const particles = flecks(s);
   if (particles) root.add(particles);
-  return { root, mesh, sparks, flame, glow, id, shadow, particles, path: [], holedAt: -Infinity };
+  const planet = id === 'cosmic' ? planetSystem() : null;
+  if (planet) {
+    root.add(planet.system);
+    mesh.rotation.z = 0.31;
+  }
+  return { root, mesh, glow, id, shadow, particles, planet, path: [], holedAt: -Infinity };
+}
+
+// Use the very same models in the fitting room, at the tee and when spectating.
+// Only the sphere inherits physical roll. Auras and orbits follow its centre.
+export function ballEffects(b, camera, seconds, vx, vz, visibility, detail, reduced) {
+  if (reduced) {
+    seconds = 0;
+    vx = vz = 0;
+  }
+  if (b.glow) {
+    b.glow.scale.setScalar((b.planet ? 1.35 : 1.2) * visibility);
+    b.glow.visible = visibility > 0.05;
+  }
+  b.planet?.update(camera, seconds, visibility, detail, b.root.position, reduced ? null : b.wake);
+  const show = detail && visibility > 0.12;
+  if (b.particles) {
+    b.particles.visible = show;
+    if (show) {
+      b.particles.scale.setScalar(visibility);
+      b.particles.position.y = 0.32 * (1 - visibility);
+      animateFlecks(b.particles, skins[b.id], seconds, vx, vz, Math.min(1, Math.hypot(vx, vz) / 4));
+    }
+  }
 }
 
 // Project a label from the rendered ball so it stays attached during interpolation.
@@ -225,6 +235,7 @@ export function removeBall(scene, b) {
   scene.remove(b.root);
   b.mesh.material.dispose();
   b.shadow.material.dispose();
+  b.planet?.dispose();
   if (b.particles) {
     b.particles.geometry.dispose();
     b.particles.material.dispose();
@@ -493,11 +504,7 @@ export class CourseView {
         cup.radius - 0.04,
         cup.radius + 0.39,
       );
-      if (b.glow) {
-        b.glow.scale.setScalar(1.2 * atLip);
-        if (b.flame) b.flame.visible = atLip > 0.15;
-        for (const spark of b.sparks) spark.visible = atLip > 0.15;
-      }
+      b.effectVisibility = atLip;
       const floor = surface(this.h, pos.x, pos.z, pos.y, trackTime || 0);
       const clearance = Math.max(0, pos.y - floor);
       const slope =
@@ -512,27 +519,13 @@ export class CourseView {
         const style = skins[b.id] || skins.classic;
         const speed =
           b.player.holed || Math.hypot(distance, clearance) < cup.radius + 1.1 ? 0 : Math.hypot(vx, vz);
-        animateFlecks(b.particles, style, now * 0.001, vx, vz, Math.min(1, speed / 4));
-        this.feedback.trail(b.player.id, pos, speed, style.trail || style.color, now, !!style.effect);
+        b.wake = this.feedback.trail(b.player.id, pos, speed, style, now);
       }
       this.spinAxis.set(pos.z - oldZ, 0, oldX - pos.x);
       const travel = this.spinAxis.length();
       if (travel > 0.001 || b.player.airborne || b.sink) moving = true;
       if (travel > 1e-5 && travel < 3)
         b.mesh.rotateOnWorldAxis(this.spinAxis.normalize(), travel / ballRadius);
-      if (b.flame) {
-        b.flame.position.set(-vx * 0.013, 0.72, -vz * 0.013);
-        b.flame.scale.set(0.5 + 0.045 * Math.sin(now * 0.012), 0.76 + 0.11 * Math.sin(now * 0.016), 1);
-      }
-      b.sparks.forEach((s, i) => {
-        const a = (now * 0.0015 + i * 0.25) % 1;
-        s.position.set(
-          Math.sin(i + a * 4) * 0.11 - vx * 0.024 * a,
-          0.3 + 0.8 * a,
-          Math.cos(i) * 0.07 - vz * 0.024 * a,
-        );
-        s.scale.setScalar(0.41 * (1 - a));
-      });
     }
     const own = this.balls.get(this.id);
     const subject = spectatorTarget(this, own, now);
@@ -546,6 +539,24 @@ export class CourseView {
       this.flagLift,
     );
     this.follow(subject, dt, now);
+    for (const b of this.balls.values()) {
+      if (!b.root.visible || (!b.glow && !b.particles)) continue;
+      const detail =
+        !this.overhead &&
+        !this.preview &&
+        (b === subject ||
+          (this.budget.level < 2 && this.camera.position.distanceToSquared(b.root.position) < 400));
+      ballEffects(
+        b,
+        this.camera,
+        now * 0.001,
+        b.player.vx,
+        b.player.vz,
+        b.effectVisibility,
+        detail,
+        this.reduced,
+      );
+    }
     this.scene.fog.density =
       this.overhead || (this.preview && !this.tour)
         ? Math.min(this.haze, 0.33 / this.camera.position.distanceTo(this.target))

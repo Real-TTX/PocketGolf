@@ -7,6 +7,7 @@ import { looks } from './world.js';
 import { skins } from './course.js';
 import { clubs } from './putter.js';
 import { witnessedStroke } from './spectator.js';
+import { drawPlanet } from './planet-icon.js';
 export class PlanView {
   constructor(canvas) {
     this.canvas = canvas;
@@ -162,7 +163,8 @@ export class PlanView {
         ? 0.34 + Math.min(0.25, Math.max(0, b.y - sample(lane.track, b.z).y) * 0.075)
         : 0.34;
       if (b.airborne) circle(b.x + 0.12, b.z + 0.18, 0.34, '#102e3266');
-      circle(b.x, b.z, size, (skins[b.skin] || skins.classic).color);
+      if (b.skin !== 'cosmic' || size * t < 3 || !drawPlanet(ctx, b.x, b.z, size))
+        circle(b.x, b.z, size, (skins[b.skin] || skins.classic).color);
     }
     ctx.restore();
   }
