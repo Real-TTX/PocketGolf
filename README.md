@@ -81,7 +81,9 @@ Auf den Bahnen 5, 7 und 9 warten diese Abkürzungen und Hindernisse.
 
 Unter **Ausrüstung** kannst du zwölf Kugeln mit sieben Schlägern kombinieren. Die Vorschau zeigt beide zusammen. Deine Auswahl bleibt im Browser gespeichert. Beim Zuschauen im Duell und im Modus **Nacheinander** folgt die Kamera der aktiven Kugel. Du siehst, wie der Spieler seinen Schläger ausrichtet, ausholt und schlägt.
 
-Mit **Galaxie** spielst du einen kleinen Gasplaneten mit Ringen, Mond und Sternenstaub. Auch die anderen Effektkugeln tragen eigene Details wie Eiskristalle, Blitze oder Blütenblätter. Clubweiß und Achter bleiben schlicht. Die Effekte verändern weder den Kugelradius noch das Rollverhalten. Am Loch ziehen sie sich zurück. Wenn auf deinem Gerät reduzierte Bewegung eingestellt ist, bleiben die Verzierungen ruhig und die Leuchtspuren entfallen.
+Mit **Galaxie** spielst du einen kleinen Gasplaneten mit Ringen, Mond und Sternenstaub. Auch die anderen Effektkugeln tragen eigene Details wie Eiskristalle, Blitze oder Blütenblätter. Clubweiß und Achter bleiben beim Rollen schlicht. Die Effekte verändern weder den Kugelradius noch das Rollverhalten.
+
+Jede Kugel hat eine eigene Animation beim **Einlochen**. Der Feuerball lässt eine Feuersäule aus dem Loch schießen, Galaxie kreist in ein schwarzes Loch und der Koi springt aus dem Wasser. Unter **Ausrüstung → Kugeln → Einlochen** kannst du sie in der 3D-Vorschau ausprobieren. Treffen mehrere Kugeln fast gleichzeitig, siehst du zuerst deinen eigenen Effekt. Bei reduzierter Bewegung bleiben die Verzierungen ruhig, die Leuchtspuren und Einlocheffekte entfallen und die Vorschau zeigt ein Standbild.
 
 Im Reiter **Schläger** siehst du eine Vorschau vom Ausholen bis zum Abschlag. Beim Inferno wachsen die Flammen mit dem Ausholen. Die Schlagstärke bestimmt, wie viele Funken beim Ballkontakt fliegen und wie weit sie streuen. Wellenreiter wirft Gischt auf, Gletscher lässt Eiskristalle wachsen, und Kirschblüte verteilt Blütenblätter. Hochvolt schickt Blitze über den Schaft. Bei Eklipse kreisen Sterne um eine kleine Sonnenfinsternis. Der Profi bleibt bei einer leuchtenden Zielmarke und einem kurzen Funkeln.
 

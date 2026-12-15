@@ -12,6 +12,7 @@ import { RenderBudget } from './render-budget.js';
 import { NextHole } from './preload.js';
 import { sample } from './track.js';
 import { ballRadius, dropMs, justScored, sinkEndMs, startSink, sampleSink } from './cup.js';
+import { CupFinish, scoringBall } from './cup-finish.js';
 
 export { skins };
 const ballGeometry = new T.SphereGeometry(ballRadius, 48, 32);
@@ -266,6 +267,7 @@ export class CourseView {
     this.camera = new T.PerspectiveCamera(43, 1, 0.08, 230);
     this.light = daylight(this.scene, this.renderer, preview);
     this.feedback = new Feedback(this.scene);
+    this.finish = new CupFinish(this.scene);
     this.putter = new Putter(this.scene);
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.pivot = new T.Vector3();
@@ -338,6 +340,7 @@ export class CourseView {
     this.openedAt = performance.now();
   }
   clearPlayers() {
+    this.finish.hide();
     for (const b of this.balls.values()) {
       removeBall(this.scene, b);
     }
@@ -394,10 +397,10 @@ export class CourseView {
           b.path.push({ time, x, y, z });
         }
         if (justScored(prev, p)) {
-          b.sink = startSink(this.actors.cup, b.root.position, prev);
+          b.sink = startSink(this.actors.cup, b.root.position, prev, b.id === 'cosmic' && !this.reduced);
           b.holedAt = this.receivedAt;
           if (this.reduced) b.sink.sweep = b.sink.hop = 0;
-          else if (b.sink.hop > 0.02) {
+          else if (!b.sink.cosmic && b.sink.hop > 0.02) {
             const edge = sampleSink(b.sink, b.sink.approachMs);
             this.feedback.rim(this.actors.cup, edge, b.sink.hop * 3, b.sink.approachMs / 1000);
           }
@@ -477,10 +480,7 @@ export class CourseView {
         b.root.position.copy(pose);
         b.root.visible = pose.visible;
         b.sink.done = !pose.visible;
-        if (!this.reduced && !b.sink.celebrated && age >= dropMs) {
-          b.sink.celebrated = true;
-          if (age < 1100) this.feedback.burst(cup, 'cup');
-        }
+        if (b.sink.cosmic) b.root.scale.setScalar(pose.scale);
         const shade = T.MathUtils.smoothstep(cup.y - pose.y, 0.08, 0.77);
         b.mesh.material.color.setScalar(1 - 0.78 * shade);
         b.mesh.material.emissiveIntensity = ballMaterial(b.id).emissiveIntensity * (1 - shade);
@@ -504,7 +504,7 @@ export class CourseView {
         cup.radius - 0.04,
         cup.radius + 0.39,
       );
-      b.effectVisibility = atLip;
+      b.effectVisibility = b.sink?.cosmic ? b.root.scale.x : atLip;
       const floor = surface(this.h, pos.x, pos.z, pos.y, trackTime || 0);
       const clearance = Math.max(0, pos.y - floor);
       const slope =
@@ -528,7 +528,8 @@ export class CourseView {
         b.mesh.rotateOnWorldAxis(this.spinAxis.normalize(), travel / ballRadius);
     }
     const own = this.balls.get(this.id);
-    const subject = spectatorTarget(this, own, now);
+    const scorer = !this.preview && !this.reduced && scoringBall(this.balls, this.id, now);
+    const subject = spectatorTarget(this, own, now, scorer);
     // Lift for the closest player, then lower gently once the green is clear.
     const lift = 1 - T.MathUtils.smoothstep(nearest, 1.15, 3.4);
     this.flagLift = Math.max(lift, this.flagLift - dt * 2.2);
@@ -539,6 +540,13 @@ export class CourseView {
       this.flagLift,
     );
     this.follow(subject, dt, now);
+    if (scorer) {
+      // When another player is already lining up a putt, keep the target clear.
+      const playing = subject && subject !== scorer && !subject.player.holed;
+      const distance = playing ? subject.root.position.distanceTo(cup) : Infinity;
+      const scale = playing ? 0.63 * T.MathUtils.smoothstep(distance, 0.95, 3.8) : 1;
+      this.finish.show(scorer.id, cup, now - scorer.holedAt, this.camera, scale);
+    } else if (this.finish.current) this.finish.hide();
     for (const b of this.balls.values()) {
       if (!b.root.visible || (!b.glow && !b.particles)) continue;
       const detail =
@@ -723,12 +731,20 @@ export class CourseView {
       this.target.set(pos.x + dx * pose.lead, center + pose.rise, pos.z + dz * pose.lead);
       if (subject.sink && !this.reduced) {
         const focus = T.MathUtils.smootherstep(now - subject.holedAt, 0, dropMs);
-        const zoom = (portrait ? 1.28 : 1) * Math.max(1, this.orbit.distanceScale * 0.68);
+        const zoom =
+          (subject.sink.cosmic ? 1.16 : 1) *
+          (portrait ? Math.max(1.25, 0.76 / aspect) : 1) *
+          Math.max(1, this.orbit.distanceScale * 0.68);
+        const rise = subject.sink.cosmic ? 0 : T.MathUtils.smootherstep(now - subject.holedAt, 310, 800);
         this.camera.position.lerp(
-          this.labelPoint.set(cup.x - dx * 2.45 * zoom, cup.y + 3.35 * zoom, cup.z - dz * 2.45 * zoom),
+          this.labelPoint.set(
+            cup.x - dx * (2.35 + rise) * zoom,
+            cup.y + (3.55 + 0.64 * rise) * zoom,
+            cup.z - dz * (2.35 + rise) * zoom,
+          ),
           focus,
         );
-        this.target.lerp(this.labelPoint.set(cup.x, cup.y + 0.05, cup.z), focus);
+        this.target.lerp(this.labelPoint.set(cup.x, cup.y + 0.11 + rise * 0.63, cup.z), focus);
       }
       lens =
         (portrait ? 51 : 44) +
@@ -759,6 +775,7 @@ export class CourseView {
     this.light.dispose();
     this.putter.dispose();
     this.feedback.dispose();
+    this.finish.dispose();
     this.clearPlayers();
     this.actors?.dispose();
     this.terrain?.geometry.dispose();

@@ -7,7 +7,7 @@ import { Swing } from './swing.js';
 import { aimYaw, MouseLook } from './orbit.js';
 import { CameraLock } from './camera-lock.js';
 import { roomStream } from './motion.js';
-import { dropMs, justScored } from './cup.js';
+import { dropMs, justScored, scoreDelay } from './cup.js';
 import { publishAim } from './spectator.js';
 import { wardrobePanel } from './wardrobe.js';
 
@@ -27,9 +27,10 @@ window.addEventListener('pointerdown', audio.unlock, { passive: true });
 window.addEventListener('keydown', audio.unlock);
 let scoreTimer;
 let resultAt = 0;
-const scoreDuration = 1250;
+const scoreEndMs = dropMs + 1250;
 function scoreMoment(p, par) {
   clearTimeout(scoreTimer);
+  const delay = scoreDelay(p.skin, matchMedia('(prefers-reduced-motion: reduce)').matches);
   const delta = p.strokes - par;
   const label =
     p.strokes === 1
@@ -49,8 +50,9 @@ function scoreMoment(p, par) {
     $('notice').hidden = true;
     $('holeScore').textContent = label;
     $('holeScore').hidden = false;
-    scoreTimer = setTimeout(() => ($('holeScore').hidden = true), scoreDuration);
-  }, dropMs);
+    $('holeScore').style.animationDuration = scoreEndMs - delay + 'ms';
+    scoreTimer = setTimeout(() => ($('holeScore').hidden = true), scoreEndMs - delay);
+  }, delay);
 }
 function elem(tag, text, cls) {
   const node = document.createElement(tag);
@@ -738,7 +740,7 @@ function accept(s, initial = false) {
       view.frame(s, mine(), angle, false);
       $('shoot').disabled = true;
       $('turnState').textContent = current?.capped ? 'Schlaglimit erreicht' : 'Eingelocht!';
-      resultAt = performance.now() + dropMs + scoreDuration;
+      resultAt = performance.now() + scoreEndMs;
     }
     if (!resultAt) enterMode('result');
     const names = s.players.filter((p) => s.winnerIds.includes(p.id)).map((p) => p.name);

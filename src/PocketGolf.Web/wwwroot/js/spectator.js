@@ -33,7 +33,15 @@ export function publishAim(hub, state, id, view, now) {
 
 // Keep the viewer's camera angle independent. A turn change simply switches
 // the pivot to the other ball. Let the local sink animation finish first.
-export function spectatorTarget(view, own, now) {
+export function spectatorTarget(view, own, now, scorer) {
+  // Hold the finish for spectators, without taking the next player's camera.
+  if (
+    scorer &&
+    (scorer === own ||
+      own?.player.holed ||
+      (!view.enabled && view.state?.activePlayerId !== view.id && view.state?.mode !== 'simultaneous'))
+  )
+    return scorer;
   if (own?.sink && now - own.holedAt < 1350) return own;
   const active = view.balls.get(view.state?.activePlayerId);
   if (active) return active;

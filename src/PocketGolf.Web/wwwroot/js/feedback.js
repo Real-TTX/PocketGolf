@@ -143,30 +143,22 @@ export class Feedback {
     if (this.particles.length > 112) this.particles.splice(0, this.particles.length - 112);
   }
   burst(position, kind, amount) {
-    const score = kind === 'cup';
-    const palette = score
-      ? ['#ffcc42', '#75ecdd', '#ff7862', '#fff9c9', '#cbff5f']
-      : kind === 'launch'
-        ? ['#fff6b8', '#d7fe86', '#fbffff']
-        : ['#fff4c8', '#e9d596', '#f6fcf1'];
-    const n = score ? 46 : Math.round(4 + amount * 8);
+    const palette = kind === 'launch' ? ['#fff6b8', '#d7fe86', '#fbffff'] : ['#fff4c8', '#e9d596', '#f6fcf1'];
+    const n = Math.round(4 + amount * 8);
     for (let i = 0; i < n; i++) {
       const a = i * 2.39996,
-        speed = (score ? 3.4 : 2.9) * (0.4 + Math.random() * 0.6);
-      // Launch around the rim, leaving the ball visible as it settles.
-      const radius = score ? position.radius : 0;
+        speed = 2.9 * (0.4 + Math.random() * 0.6);
       this.particles.push({
-        x: position.x + Math.sin(a) * radius,
-        y: position.y + (score ? 0.11 : 0.12),
-        z: position.z + Math.cos(a) * radius,
+        x: position.x,
+        y: position.y + 0.12,
+        z: position.z,
         vx: Math.sin(a) * speed,
-        vy: score ? 2.7 + Math.random() * 3.8 : 1 + Math.random() * 2.2,
+        vy: 1 + Math.random() * 2.2,
         vz: Math.cos(a) * speed,
         tint: new T.Color(palette[i % palette.length]),
-        life: score ? 0.72 + Math.random() * 0.58 : 0.18 + Math.random() * 0.19,
+        life: 0.18 + Math.random() * 0.19,
         age: 0,
         spin: a,
-        score,
       });
     }
     if (this.particles.length > 112) this.particles.splice(0, this.particles.length - 112);
@@ -194,14 +186,14 @@ export class Feedback {
       p.x += step * p.vx;
       p.y += step * p.vy;
       p.z += step * p.vz;
-      p.vy -= step * (p.score ? 10 : 14);
-      const size = Math.min(1, 4 * (1 - p.age / p.life)) * (p.score ? 0.066 : 0.043);
+      p.vy -= step * 14;
+      const size = Math.min(1, 4 * (1 - p.age / p.life)) * 0.043;
       this.dummy.position.set(p.x, p.y, p.z);
       if (p.length) {
         this.dummy.scale.set(size * 0.72, p.length * (1 - p.age / p.life), size * 0.72);
         this.dummy.quaternion.setFromUnitVectors(up, this.direction.set(p.vx, p.vy, p.vz).normalize());
       } else {
-        this.dummy.scale.set(size, size * (p.score ? 1.65 : 1), size * (p.score ? 0.18 : 1));
+        this.dummy.scale.setScalar(size);
         this.dummy.rotation.set(p.age * 6 + p.spin, p.age * 4, p.spin + p.age * 8);
       }
       this.dummy.updateMatrix();

@@ -1398,14 +1398,14 @@ dialog::backdrop {
 #holeScore {
   position: absolute;
   pointer-events: none;
-  top: clamp(100px, 20vh, 225px);
+  top: clamp(69px, 10.5vh, 145px);
   left: 50%;
   isolation: isolate;
   width: max-content;
   max-width: 90%;
   transform: translateX(-50%) rotate(-4deg);
   padding: 3px 30px 9px;
-  font: italic 800 clamp(36px, 6.5vw, 88px) / 1 var(--display);
+  font: italic 800 clamp(31px, 4.6vw, 62px) / 1 var(--display);
   text-align: center;
   text-shadow: 0 3px 0 #11352f;
   text-transform: uppercase;
@@ -1610,8 +1610,8 @@ body:has(#result:not([hidden])) .topbar,
 }
 @media (max-height: 520px) {
   #holeScore {
-    top: 24vh;
-    font-size: 34px;
+    top: 15vh;
+    font-size: 29px;
   }
   .resultflag svg {
     display: none;

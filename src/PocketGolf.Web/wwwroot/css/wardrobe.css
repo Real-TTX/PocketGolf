@@ -17,6 +17,7 @@
 }
 #dialog:has(.kit) .close { background: #ffffff10; color: #fffef2; }
 .kit-preview {
+  position: relative;
   height: clamp(112px, 22dvh, 185px);
   border: 1px solid #cbeded2e;
   overflow: hidden;
@@ -30,6 +31,19 @@
     #0c202a;
 }
 .kit-preview canvas { display: block; width: 100%; height: 100%; }
+.kit-replay {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  padding: 6px 10px;
+  color: #efffa9;
+  background: #041d24de;
+  border: 1px solid #d5f97880;
+  border-radius: 9px;
+  font: 700 12px/1.12 var(--body, system-ui);
+}
+.kit-replay::before { content: '▶'; font-size: 10px; margin-right: 5px; }
+.kit-replay:hover { background: #245550; }
 .kit-caption {
   font: italic 800 24px/1.1 var(--display);
   text-transform: uppercase;

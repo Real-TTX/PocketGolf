@@ -1,6 +1,8 @@
 import * as T from '../lib/three/three.module.js';
 import { skins, makeBall, removeBall, ballEffects } from './course.js';
 import { clubs, Putter } from './putter.js';
+import { CupFinish } from './cup-finish.js';
+import { dropMs, finishEndMs, sampleSink, startSink } from './cup.js';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -13,6 +15,29 @@ function element(tag, className, text) {
 // Keep one small fitting-room renderer, sharing the game models and paint. Render
 // only while the equipment dialog is open, including when a match is paused.
 let studio;
+function practiceGreen(scene) {
+  const green = new T.Group();
+  for (const [inner, outer, height, color] of [
+    [0.62, 1.38, 0, '#086151'],
+    [1.32, 1.38, 0.003, '#75e9ac'],
+    [0.62, 0.671, 0.006, '#fff3c9'],
+    [0, 0.621, -0.39, '#07171d'],
+  ]) {
+    const ring = new T.Mesh(new T.RingGeometry(inner, outer, 72), new T.MeshBasicMaterial({ color }));
+    ring.position.y = height;
+    ring.rotation.x = -Math.PI / 2;
+    green.add(ring);
+  }
+  const shaft = new T.Mesh(
+    new T.CylinderGeometry(0.62, 0.62, 0.39, 64, 1, true),
+    new T.MeshBasicMaterial({ color: '#0a2427', side: T.BackSide }),
+  );
+  shaft.position.y = -0.195;
+  green.add(shaft);
+  scene.add(green);
+  return green;
+}
+
 function createStudio() {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
   const scene = new T.Scene();
@@ -28,13 +53,18 @@ function createStudio() {
   putter.root.visible = true;
   putter.root.scale.setScalar(1.07);
   putter.root.position.set(0.49, -0.07, 0);
+  const finish = new CupFinish(scene);
+  const cup = { x: 0, y: 0, z: 0, slope: 0, radius: 0.62 };
+  const demo = new T.OrthographicCamera(-2, 2, 1.44, -1.44, 0.01, 12);
+  const from = { x: -0.99, y: 0, z: 0.29, vx: 3.9, vz: -0.35 };
+  const roll = startSink(cup, from, from),
+    spiral = startSink(cup, from, from, true);
+  let green;
   let ball;
-  function paint(skin, club, seconds, reduced, demoTime) {
+  function paint(skin, club, seconds, reduced, demoTime, age) {
     if (ball?.id !== skin) {
       if (ball) removeBall(scene, ball);
       ball = makeBall(skin);
-      ball.root.position.set(-0.74, 0, 0);
-      ball.root.scale.setScalar(1.12);
       scene.add(ball.root);
     }
     const canvas = renderer.domElement;
@@ -49,7 +79,42 @@ function createStudio() {
       camera.right = (camera.top * w) / h;
       camera.left = -camera.right;
       camera.updateProjectionMatrix();
+      demo.right = (demo.top * w) / h;
+      demo.left = -demo.right;
+      demo.updateProjectionMatrix();
     }
+    if (age != null) {
+      green ??= practiceGreen(scene);
+      green.visible = true;
+      putter.root.visible = putter.impact.visible = false;
+      const cosmic = skin === 'cosmic';
+      demo.position.set(0, cosmic ? 5.7 : 3.4, 4.5);
+      demo.lookAt(0, cosmic ? 0.12 : 0.59, 0);
+      const pose = sampleSink(cosmic ? spiral : roll, age);
+      ball.root.visible = pose.visible && (cosmic || age < dropMs);
+      ball.root.position.copy(pose);
+      ball.root.scale.setScalar(pose.scale ?? 1);
+      ball.mesh.rotation.set(0.12, age * 0.006, cosmic ? 0.33 : -age * 0.005);
+      ball.shadow.visible = false;
+      ballEffects(
+        ball,
+        demo,
+        seconds,
+        0,
+        0,
+        cosmic ? pose.scale : 1 - T.MathUtils.smoothstep(age, 0, 220),
+        true,
+        reduced,
+      );
+      finish.show(skin, cup, age, demo);
+      renderer.render(scene, demo);
+      return;
+    }
+    if (green) green.visible = false;
+    if (finish.current) finish.hide();
+    ball.root.visible = ball.shadow.visible = putter.root.visible = putter.impact.visible = true;
+    ball.root.position.set(-0.74, 0, 0);
+    ball.root.scale.setScalar(1.12);
     putter.equip(club);
     putter.root.rotation.y = 0.44 + Math.sin(seconds * 1.21) * 0.21;
     putter.preview(seconds, reduced, demoTime);
@@ -66,7 +131,9 @@ export function wardrobePanel({ skin, club, onChange }) {
   if (!Object.hasOwn(clubs, club)) club = 'classic';
   const panel = element('section', 'kit');
   const preview = element('div', 'kit-preview');
-  preview.setAttribute('aria-hidden', 'true');
+  const replay = element('button', 'kit-replay', 'Einlochen');
+  replay.hidden = true;
+  preview.append(replay);
   const caption = element('div', 'kit-caption');
   caption.setAttribute('aria-live', 'polite');
   const tabs = element('div', 'kit-tabs');
@@ -78,8 +145,12 @@ export function wardrobePanel({ skin, club, onChange }) {
   panel.append(preview, caption, tabs, options, save);
 
   let showingClubs = false;
+  let replayAt = null;
   let selectedAt = 0;
   function select() {
+    replayAt = null;
+    replay.hidden = showingClubs || studio?.canvas.parentNode !== preview;
+    replay.textContent = 'Einlochen';
     selectedAt = performance.now();
     caption.textContent = skins[skin].label + '  /  ' + clubs[club].label;
     preview.style.setProperty('--swatch', skins[skin].color);
@@ -131,13 +202,21 @@ export function wardrobePanel({ skin, club, onChange }) {
   };
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  replay.onclick = () => {
+    replayAt = reduced && replayAt != null ? null : performance.now();
+    replay.textContent = reduced && replayAt != null ? 'Zurück' : 'Einlochen';
+    render();
+  };
   let last = 0;
   function render(now = performance.now()) {
     if (!panel.isConnected || !panel.closest('dialog[open]')) return false;
     last = now;
     if (studio?.canvas.parentNode === preview) {
       const demoTime = showingClubs ? Math.max(0, now - selectedAt) * 0.001 : 0;
-      studio.paint(skin, club, reduced ? 0 : now * 0.001, reduced, demoTime);
+      if (replayAt != null && !reduced && now - replayAt >= finishEndMs) replayAt = null;
+      const age =
+        replayAt == null ? null : reduced ? (skin === 'cosmic' ? 350 : 877) : Math.max(0, now - replayAt);
+      studio.paint(skin, club, reduced ? 0 : now * 0.001, reduced, demoTime, age);
     }
     return true;
   }
@@ -150,7 +229,9 @@ export function wardrobePanel({ skin, club, onChange }) {
     if (!panel.isConnected) return;
     try {
       studio ??= createStudio();
+      studio.canvas.setAttribute('aria-hidden', 'true');
       preview.append(studio.canvas);
+      replay.hidden = showingClubs;
       render();
       if (!reduced) requestAnimationFrame(frame);
     } catch {

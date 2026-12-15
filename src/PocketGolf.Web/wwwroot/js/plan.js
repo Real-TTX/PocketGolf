@@ -1,7 +1,8 @@
 import { paintTricks } from './tricks.js';
 import { paintShortcut } from './shortcuts.js';
 import { cupPlacement, hazardPose, sample } from './track.js';
-import { ballRadius, dropMs, justScored, sampleSink, startSink } from './cup.js';
+import { ballRadius, dropMs, finishEndMs, justScored, sampleSink, startSink, suctionMs } from './cup.js';
+import { paintFinish } from './plan-finish.js';
 // Readable overhead view for browsers without accelerated WebGL.
 import { looks } from './world.js';
 import { skins } from './course.js';
@@ -89,9 +90,10 @@ export class PlanView {
       // The map draws the last network position directly. After a gap in
       // updates, highlight the hole without inventing a long path to it.
       const near = Math.hypot(last.x - this.cup.x, last.z - this.cup.z) <= this.cup.radius + 1.1;
-      const path = near && !this.reduced.matches ? startSink(this.cup, last, last) : null;
+      const path =
+        near && !this.reduced.matches ? startSink(this.cup, last, last, ball.skin === 'cosmic') : null;
       const color = (skins[ball.skin] || skins.classic).color;
-      this.sinks.set(ball.id, { path, at: performance.now(), color });
+      this.sinks.set(ball.id, { path, at: performance.now(), color, skin: ball.skin });
     }
     Object.assign(this, { state, id, angle, enabled });
   }
@@ -189,6 +191,7 @@ export class PlanView {
         ctx.globalAlpha = 1;
       }
     }
+    this.drawCup(circle);
     for (const b of this.state.players) {
       if (b.id === this.id && this.enabled && !b.holed) {
         const chip = this.chip && lane.chip;
@@ -205,7 +208,6 @@ export class PlanView {
         ctx.setLineDash([]);
       }
     }
-    this.drawCup(circle);
     this.drawClub(ctx, t);
     for (const b of this.state.players) {
       if (b.holed) continue;
@@ -273,6 +275,17 @@ export class PlanView {
   drawCup(circle) {
     const ctx = this.ctx;
     const { x, z, radius } = this.cup;
+    const now = performance.now();
+    // Let every ball finish, but keep just one celebration on the shared cup.
+    let featured;
+    for (const [id, sink] of this.sinks) {
+      if (now - sink.at >= (this.reduced.matches ? dropMs : finishEndMs)) this.sinks.delete(id);
+      else featured = sink;
+    }
+    const focus = this.sinks.get(this.id) ?? featured;
+    const elapsed = focus ? now - focus.at : 0;
+    if (focus && !this.reduced.matches)
+      ctx.globalAlpha = 1 - Math.min(1, elapsed / 165, (finishEndMs - elapsed) / 190);
     ctx.fillStyle = '#fff4da';
     ctx.fillRect(x - 0.065, z - 1.8, 0.13, 1.8 - radius);
     ctx.beginPath();
@@ -285,18 +298,13 @@ export class PlanView {
     ctx.strokeStyle = '#fff4da';
     ctx.lineWidth = 0.07;
     ctx.stroke();
+    ctx.globalAlpha = 1;
     circle(x, z, radius + 0.16, '#173733aa');
     circle(x, z, radius + 0.09, '#fff4da');
     circle(x, z, radius, '#50716a');
     circle(x, z + 0.075, radius - 0.09, '#0f2829');
-    const now = performance.now();
-    for (const [id, sink] of this.sinks) {
-      const elapsed = now - sink.at;
-      if (elapsed >= dropMs) {
-        this.sinks.delete(id);
-        continue;
-      }
-      // The stationary highlight alone signals a score with reduced motion.
+    if (!focus) return;
+    if (elapsed < dropMs) {
       ctx.globalAlpha = 1 - elapsed / dropMs;
       ctx.strokeStyle = '#d6ff9a';
       ctx.lineWidth = 0.16;
@@ -304,13 +312,24 @@ export class PlanView {
       ctx.arc(x, z, radius + 0.18, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1;
-      if (this.reduced.matches || !sink.path) continue;
-      const point = sampleSink(sink.path, elapsed);
+    }
+    if (this.reduced.matches) return;
+    ctx.save();
+    ctx.translate(x, z);
+    if (this.enabled) ctx.globalAlpha = 0.55;
+    paintFinish(ctx, circle, focus.skin, elapsed);
+    ctx.restore();
+    for (const sink of this.sinks.values()) {
+      const planet = sink.skin === 'cosmic';
+      const age = now - sink.at;
+      if (!sink.path || age >= (planet ? suctionMs : dropMs)) continue;
+      const point = sampleSink(sink.path, age);
       if (!point.visible) continue;
       const depth = this.cup.y + this.cup.slope * (point.z - z) - point.y;
-      const scale = 1 - Math.min(1, Math.max(-0.15, depth / (2 * ballRadius)));
-      if (depth < -0.02) circle(point.x + 0.12, point.z + 0.18, 0.34, '#102e3266');
-      circle(point.x, point.z, 0.34 * scale, sink.color);
+      const scale = point.scale ?? 1 - Math.min(1, Math.max(-0.15, depth / (2 * ballRadius)));
+      if (depth < -0.02) circle(point.x + 0.12, point.z + 0.18, 0.34 * scale, '#102e3266');
+      if (!planet || !drawPlanet(ctx, point.x, point.z, 0.34 * scale))
+        circle(point.x, point.z, 0.34 * scale, sink.color);
     }
   }
 }

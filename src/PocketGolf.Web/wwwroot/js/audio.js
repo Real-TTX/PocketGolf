@@ -1,5 +1,5 @@
 import { contacts } from './feedback.js';
-import { dropMs, justScored } from './cup.js';
+import { justScored, scoreDelay } from './cup.js';
 
 const preference = 'pocketgolf.sound';
 
@@ -113,6 +113,7 @@ function rollSurface(hole, ball, time) {
 
 export function createAudio() {
   const Context = window.AudioContext || window.webkitAudioContext;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let enabled = Boolean(Context);
   try {
     enabled = enabled && localStorage.getItem(preference) !== 'off';
@@ -184,9 +185,18 @@ export function createAudio() {
     rollGain.gain.setTargetAtTime(0, now + 0.16, 0.06);
   }
 
-  function cup(strokes, par) {
-    const drop = dropMs / 1000;
-    play('rim', 0.23, 1.21, 0.102);
+  function cup(strokes, par, skin) {
+    const drop = scoreDelay(skin, reduced?.matches) / 1000;
+    if (skin === 'cosmic' && !reduced?.matches) {
+      play('launch', 0.17, 0.36, 0.05);
+      play('land', 0.27, 0.49, drop);
+    } else {
+      play('rim', 0.23, 1.21, 0.102);
+      if (skin === 'ember') {
+        play('launch', 0.2, 0.49, drop);
+        play('land', 0.24, 0.57, drop);
+      }
+    }
     play('rim', 0.41, 0.87, drop);
     play('rail', 0.23, 1.44, drop + 0.025);
     play('rim', 0.15, 0.71, drop + 0.155);
@@ -255,7 +265,7 @@ export function createAudio() {
     if (!old || dt > 0.4 || old.skin !== player.skin) return;
 
     if (justScored(old, player)) {
-      cup(player.strokes, snapshot.hole.par);
+      cup(player.strokes, snapshot.hole.par, player.skin);
       return;
     }
     if (player.strokes > old.strokes) {
@@ -310,7 +320,8 @@ export function createAudio() {
       if (!before) continue;
       const distance = Math.hypot(other.x - player.x, other.z - player.z);
       const volume = (other.isBot ? 0.12 : 0.19) / (1 + distance * 0.12);
-      if (justScored(before, other)) play('rim', volume, 0.87, dropMs / 1000);
+      if (justScored(before, other))
+        play('rim', volume, 0.87, scoreDelay(other.skin, reduced?.matches) / 1000);
       else if (other.strokes > before.strokes) play('club', volume, 0.91);
       else continue;
       lastRemote = now;

@@ -3,9 +3,16 @@
 export const ballRadius = 0.31;
 export const cupDepth = 0.76;
 export const dropMs = 510;
+export const suctionMs = 760;
+export const finishEndMs = dropMs + 1030;
 export const sinkEndMs = dropMs + 330;
 const insideMs = 355;
 const clamp = (x) => Math.max(0, Math.min(1, x));
+
+// Keep the chime and score banner on the frame where the ball disappears.
+export function scoreDelay(skin, reduced) {
+  return skin === 'cosmic' && !reduced ? suctionMs : dropMs;
+}
 
 // Rejoining an already scored hole and reaching the stroke cap also produce
 // holed balls, but neither should trigger a celebration.
@@ -13,7 +20,7 @@ export function justScored(previous, current) {
   return Boolean(previous && !previous.holed && current?.holed && !current.capped);
 }
 
-export function startSink(cup, position, previous) {
+export function startSink(cup, position, previous, cosmic = false) {
   // A delayed frame can leave the rendered ball well behind its last sample.
   const source = Math.hypot(position.x - cup.x, position.z - cup.z) > 2 ? previous : position;
   const dx = source.x - cup.x,
@@ -27,6 +34,7 @@ export function startSink(cup, position, previous) {
   const height = (source.y ?? cup.y) - cup.y - cup.slope * dz;
   return {
     cup,
+    cosmic,
     radius: Math.min(distance, cup.radius + 1.1),
     angle: Math.atan2(dz, dx),
     sweep: tangent * Math.min(2.55, speed * 0.76),
@@ -43,6 +51,24 @@ export function startSink(cup, position, previous) {
 
 export function sampleSink(sink, elapsedMs) {
   const { cup, radius, angle, sweep, height, hop, approachMs } = sink;
+  if (sink.cosmic) {
+    // Keep the handedness of the incoming shot. The orbit tightens as the
+    // planet shrinks, without sending a vertical chip back out to the rim.
+    const t = clamp(elapsedMs / suctionMs);
+    const spin = t * t * (1.45 - 0.45 * t);
+    const heading = angle + (sweep < 0 ? -1 : 1) * (Math.PI * 2.26 * spin + 0.28 * t);
+    const r = radius * (1 - t) * (1 + 0.38 * t);
+    const dz = r * Math.sin(heading);
+    const exit = clamp((t - 0.42) / 0.58);
+    const scale = 1 - exit * exit * (3 - 2 * exit);
+    return {
+      x: cup.x + r * Math.cos(heading),
+      y: cup.y + cup.slope * dz + height * (1 - t) ** 3 + 0.24 * Math.sin(t * Math.PI),
+      z: cup.z + dz,
+      scale,
+      visible: t < 1,
+    };
+  }
   const approach = approachMs ? clamp(elapsedMs / approachMs) : 1;
   const roll = clamp((elapsedMs - approachMs) / (insideMs - approachMs));
   const fall = clamp((elapsedMs - insideMs) / (dropMs - insideMs));
