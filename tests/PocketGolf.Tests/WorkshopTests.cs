@@ -17,6 +17,47 @@ public sealed class WorkshopTests
     private static CourseDraft Draft(params DraftHole[] holes) => new("Höhenflug", "lunar", holes);
 
     [Fact]
+    public void PortalBehindBoosterCannotTrapTheWholeLobby()
+    {
+        var h = new DraftHole(22, 8, "ridge", new DraftNode[5],
+            [new("exit", .25f, 0), new("kick", .5f, 0), new("portal", .75f, 0)]);
+        var course = Workshop.Build(Draft(h) with { Theme = "alpine" });
+        var game = new GameRoom("TEST", course, "turns", 0, 2);
+        game.Join("a", "Ada");
+        game.Join("b", "Ben");
+        var tee = game.Start("a").Players[0];
+        game.Shoot("a", -Math.PI / 2, 1);
+        var state = game.Tick(.5);
+        Assert.Equal("portal", state.Players[0].Impact?.Kind);
+        for (int i = 0; i < 20 && state.ActivePlayerId == "a"; i++) state = game.Tick(.5);
+        Assert.Equal("b", state.ActivePlayerId);
+        Assert.Equal("reset", state.Players[0].Impact?.Kind);
+        Assert.Equal(tee.X, state.Players[0].X);
+        Assert.Equal(tee.Z, state.Players[0].Z);
+        Assert.Equal(1, state.Players[0].Strokes);
+        game.Shoot("b", -Math.PI / 2, .15);
+    }
+
+    [Fact]
+    public void RisingTunnelKeepsItsClearanceAboveTheGreen()
+    {
+        var h = new DraftHole(48, 8, "tunnel",
+            [new(0,0), new(0,0), new(0,1), new(0,1), new(0,1)], []);
+        var hole = Workshop.Build(Draft(h)).Holes[0];
+        var ball = new Golfer("a", "Ada", "classic", false)
+        {
+            Position = new(0, 2), Height = Track.Floor(hole, 2), Velocity = new(0, -3)
+        };
+        BallPhysics.Step(hole, [ball], .01f);
+        Assert.Equal(Track.Floor(hole, ball.Position.Y), ball.Height, 4);
+        ball.Height += 1.37f;
+        BallPhysics.Launch(ball, 6);
+        BallPhysics.Step(hole, [ball], .01f);
+        Assert.True(ball.VerticalSpeed < 0);
+        Assert.Equal(Track.Floor(hole, ball.Position.Y) + 2 - 2 * BallPhysics.Radius, ball.Height, 4);
+    }
+
+    [Fact]
     public void RoomsShareImmutableGeometryAndGearAcrossResumes()
     {
         var rooms = new RoomRegistry(Settings());

@@ -91,6 +91,7 @@ internal static class TrickPhysics
                         b.Height = Track.Floor(h, exit.Z);
                         b.Previous = b.Center;
                         b.Velocity = Heading(exit.Angle) * b.Velocity.Length();
+                        b.PortalPasses++;
                         b.Mark("portal", 1);
                         return;
                     }

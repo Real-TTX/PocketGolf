@@ -302,6 +302,11 @@ public sealed partial class GameRoom
         BallPhysics.Step(Hole, _players, (float)StepSize, _trackTime);
         foreach (var p in _players)
         {
+            // A custom course has one portal pair. A backward exit and a booster
+            // can form a loop. Also bound continuous motion from other combinations.
+            if (_course.Id == Workshop.Id && !p.Holed && IsMoving(p) &&
+                (p.PortalPasses > 3 || ++p.MovingSteps >= 20 / StepSize))
+                BallPhysics.Recover(Hole, p, _trackTime);
             if (!p.Holed && p.Strokes >= StrokeLimit && !IsMoving(p))
             {
                 p.Holed = p.Capped = true;

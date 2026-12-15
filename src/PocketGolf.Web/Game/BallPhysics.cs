@@ -20,7 +20,13 @@ internal sealed class Golfer(string id, string name, string skin, bool isBot)
     public Vector3? LastLie;
     // Physics uses (X, Z, bottom of ball). A common radius cancels for pairs.
     public Vector3 Center => new(Position, Height);
-    public void RememberLie() => LastLie = Center;
+    public int MovingSteps;
+    public int PortalPasses;
+    public void RememberLie()
+    {
+        LastLie = Center;
+        MovingSteps = PortalPasses = 0;
+    }
 
     // Keep the most recent impact between network frames. Suppress resting contact chatter.
     public void Mark(string kind, float strength, Vector3? point = null, float lag = 0)
@@ -208,7 +214,7 @@ internal static class BallPhysics
         if (span.Kind == "tunnel")
         {
             var entry = hole.Track.Sections[span.First]; var exit = hole.Track.Sections[span.Last];
-            var ceiling = entry.Y + 2f;
+            var ceiling = Track.Floor(hole, ball.Position.Y) + 2f;
             if (ball.Position.Y <= entry.Z && ball.Position.Y >= exit.Z && ball.Height + Radius * 2 > ceiling)
             {
                 if (oldPosition.Y > entry.Z || oldPosition.Y < exit.Z)
@@ -284,7 +290,7 @@ internal static class BallPhysics
         return Math.Abs(ball.Position.X - at.X) > at.Half || Math.Abs(ball.Position.Y) > h.Length / 2;
     }
 
-    private static void Recover(Hole h, Golfer ball, float time)
+    internal static void Recover(Hole h, Golfer ball, float time)
     {
         var lie = ball.LastLie ?? new Vector3(h.Tee.X, h.Tee.Z, Track.Floor(h, h.Tee.Z));
         ball.Position = new(lie.X, lie.Y);
@@ -292,6 +298,7 @@ internal static class BallPhysics
         ball.Velocity = Vector2.Zero;
         ball.VerticalSpeed = 0;
         ball.Airborne = false;
+        ball.RouteProgress = -1;
         ball.PhaseSeconds = 0;
         ball.Previous = ball.Center;
         ball.Mark("reset", 1);
