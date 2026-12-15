@@ -104,3 +104,62 @@ test('a low rail below a deck and a distant prop sharing the same bounds do not 
   view.fades.ranges[0].bounds.expandByScalar(6);
   assert.equal(step(), 1);
 });
+
+test('Inferno follows mouse travel, fades inside the rail and cools down on cancellation', (t) => {
+  const { view, own, club, step } = fixture(t, 1.42);
+  own.player = { id: 'a', club: 'inferno' };
+  view.id = 'a';
+  step();
+  const aura = club.club.aura;
+  const height = () => {
+    const { attributes, index, drawRange } = aura.geometry;
+    let top = 0;
+    for (let i = 0; i < drawRange.count; i++) top = Math.max(top, attributes.position.getY(index.getX(i)));
+    return top;
+  };
+  const low = height();
+  assert.equal(aura.material.opacity, 1);
+  view.swingPull = 0.45;
+  step();
+  const medium = height();
+  view.swingPull = 1;
+  step(0.1);
+  assert.ok(height() > medium && medium > low);
+  assert.ok(aura.material.opacity < 0.24);
+  assert.equal(club.guide.visible, true);
+  view.swingPull = null;
+  step(0.2);
+  step(0.2);
+  assert.ok(height() < low + 0.01);
+  assert.equal(aura.material.opacity, 1);
+  assert.equal(club.burst.visible, false);
+});
+
+test('the strike ignites at contact, remains at the lie and scales with impact speed', (t) => {
+  const { view, own, club, step } = fixture(t, 6);
+  own.player = { id: 'a', club: 'inferno' };
+  view.id = 'a';
+  view.swingPull = 1;
+  own.root.position.set(1, 0.7, 2);
+  step();
+  club.strike(0, 0.17, true);
+  step(0.02, club.contactAt - 1);
+  assert.equal(club.burst.visible, false);
+  step(0.02, club.contactAt + 1);
+  assert.ok(club.burst.visible);
+  const small = club.burst.count;
+  view.enabled = false;
+  own.root.position.z = -4;
+  step(0.02, 310);
+  assert.ok(club.burst.visible && !club.root.visible);
+  assert.deepEqual(club.impact.position.toArray(), [1, 0.7, 2]);
+  step(0.02, 650);
+  assert.ok(!club.burst.visible);
+  view.enabled = true;
+  step(0.02, 700);
+  club.strike(701, 1, true);
+  step(0.02, 781);
+  assert.ok(club.burst.visible && club.burst.count > small);
+  club.reset();
+  assert.ok(!club.burst.visible);
+});

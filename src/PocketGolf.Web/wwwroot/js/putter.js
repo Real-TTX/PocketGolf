@@ -3,6 +3,11 @@ import { sample } from './track.js';
 import { blocked, firstContact } from './aim.js';
 import { bridgeAngle } from './shortcuts.js';
 import { PutterSweep } from './putter-sweep.js';
+import { infernoAura } from './putter-fire.js';
+import { natureAura } from './putter-nature.js';
+import { energyAura } from './putter-energy.js';
+import { makeImpact } from './putter-impact.js';
+import { ballRadius } from './cup.js';
 
 const clamp = T.MathUtils.clamp;
 const tau = Math.PI * 2;
@@ -220,21 +225,29 @@ function club(id) {
   );
   hint.visible = false;
   head.add(hint);
-  return { model: head, sweep, depth, hint, materials, stripe };
+  // Keep the decorative geometry out of both the wall test and its depth pass.
+  const aura =
+    id === 'classic'
+      ? null
+      : id === 'inferno'
+        ? infernoAura()
+        : id === 'volt' || id === 'eclipse'
+          ? energyAura(id)
+          : natureAura(id);
+  if (aura) {
+    aura.visible = false;
+    head.add(aura);
+  }
+  return { model: head, sweep, depth, hint, materials, stripe, aura, burst: makeImpact(id) };
 }
 
 export class Putter {
   constructor(scene) {
     this.root = new T.Group();
+    // The impact stays at the lie after the head follows through and disappears.
+    this.impact = new T.Group();
     this.models = new Map();
     this.equip('classic');
-    this.burst = new T.InstancedMesh(
-      new T.OctahedronGeometry(1),
-      new T.MeshBasicMaterial({ depthWrite: false }),
-      10,
-    );
-    this.burst.frustumCulled = false;
-    this.root.add(this.burst);
     this.guide = new T.Group();
     this.ring = new T.Mesh(
       new T.RingGeometry(0.467, 0.494, 64),
@@ -281,19 +294,27 @@ export class Putter {
       }),
     );
     this.guide.add(this.ring, this.arc, this.dashes, this.tip, this.landing);
-    scene.add(this.root, this.guide);
+    scene.add(this.root, this.guide, this.impact);
     this.marker = new T.Object3D();
     this.reset();
   }
   equip(id) {
     if (!Object.hasOwn(clubs, id)) id = 'classic';
     if (id === this.finishId) return;
-    if (this.head) this.root.remove(this.head);
+    if (this.head) {
+      this.root.remove(this.head);
+      this.impact.remove(this.burst);
+      this.released = null;
+    }
     this.finishId = id;
     if (!this.models.has(id)) this.models.set(id, club(id));
     this.club = this.models.get(id);
     this.head = this.club.model;
     this.root.add(this.head);
+    this.burst = this.club.burst;
+    this.burst.visible = false;
+    this.impact.add(this.burst);
+    if (this.club.aura) this.club.aura.visible = false;
     this.club.sweep.reset();
     this.setFade(0);
   }
@@ -302,6 +323,7 @@ export class Putter {
     this.released = null;
     this.pull = 0;
     this.burst.visible = false;
+    if (this.club.aura) this.club.aura.visible = false;
     this.club.sweep.reset();
     this.setFade(0);
     this.root.visible = this.guide.visible = false;
@@ -311,6 +333,7 @@ export class Putter {
     depth.visible = fade > 0;
     hint.visible = fade > 0 && this.head.position.z > 0.6;
     hint.material.opacity = 0.18 * fade;
+    if (this.club.aura) this.club.aura.material.opacity = 1 - 0.84 * fade;
     for (const material of materials) {
       if (material.transparent !== depth.visible) {
         material.transparent = depth.visible;
@@ -323,9 +346,19 @@ export class Putter {
   strike(now, strength = 1, swing = false) {
     if (!this.root.visible) return;
     this.released = now;
+    this.strength = clamp(strength, 0, 1);
+    this.releaseEnergy = Math.max(this.pull, this.strength);
     this.back = this.head.position.z;
-    this.finish = 0.24 + strength * 0.89;
-    this.duration = (swing ? 200 : 245) + 60 * (0.55 - strength);
+    this.finish = 0.24 + this.strength * 0.89;
+    this.duration = (swing ? 200 : 245) + 60 * (0.55 - this.strength);
+    // Invert the quintic swing below to find the instant the face reaches
+    // the ball. A short tap makes contact earlier than a full backswing.
+    const face = ballRadius + 0.1625 * 0.85;
+    const travel = (face + this.finish) / (Math.max(face, this.back) + this.finish);
+    this.contactAt = now + this.duration * (1 - travel ** 0.2);
+    this.impact.position.copy(this.root.position);
+    this.impact.quaternion.copy(this.root.quaternion);
+    this.impact.scale.copy(this.root.scale);
     this.pull = 0;
   }
   witness(now, player, pose) {
@@ -336,6 +369,7 @@ export class Putter {
     this.root.position.set(player.x, player.y || 0, player.z);
     this.root.rotation.y = -Math.PI / 2 - pose.angle;
     this.root.visible = true;
+    this.pull = pose.pull;
     this.head.position.z = 0.72 + 0.84 * pose.pull;
     this.strike(now, pose.strike);
   }
@@ -394,7 +428,7 @@ export class Putter {
     }
     const visible = this.root.visible;
     this.pose(view, own, dt, now, time);
-    this.effects(now, view.reduced);
+    this.effects(now, view.reduced, view.overhead);
     if (!this.root.visible || !view.fades) {
       this.club.sweep.reset();
       if (this.fade) this.setFade(0);
@@ -404,30 +438,38 @@ export class Putter {
     const delta = blocked ? dt / 0.075 : -dt / 0.16;
     this.setFade(!visible || view.reduced ? Number(blocked) : clamp(this.fade + delta, 0, 1));
   }
-  effects(now, reduced) {
+  effects(now, reduced, overhead = false) {
+    const elapsed = this.released == null ? -1 : now - this.contactAt;
+    if (reduced || overhead || elapsed < 0) this.burst.visible = false;
+    else this.burst.userData.animate(elapsed, this.strength);
     if (!this.root.visible) return;
-    const t = this.released == null ? 1 : (now - this.released) / this.duration;
-    const energy = reduced ? 0 : Math.max(this.pull, 1 - t);
+    const energy =
+      this.released == null
+        ? this.pull
+        : Math.max(this.pull, this.releaseEnergy * (1 - T.MathUtils.smoothstep(elapsed, 0, 132)));
+    this.chargeEffects(now * 0.001, energy, reduced);
+  }
+  chargeEffects(seconds, energy, reduced) {
     this.club.stripe.emissiveIntensity = 0.36 + energy * 1.65;
-    this.burst.visible = this.finishId !== 'classic' && !reduced && t >= 0.12 && t < 0.94;
-    if (!this.burst.visible) return;
-    this.burst.material.color.copy(this.club.stripe.color);
-    const age = (t - 0.12) / 0.82;
-    for (let i = 0; i < this.burst.count; i++) {
-      const angle = i * 2.4;
-      const radius = 0.25 + age * (0.36 + this.finish * 0.44 + (i % 3) * 0.12);
-      const size = 0.05 * (1 - age);
-      this.marker.position.set(
-        Math.sin(angle) * radius,
-        0.26 + Math.sin(age * Math.PI) * (0.3 + i * 0.044),
-        Math.cos(angle) * radius,
-      );
-      this.marker.rotation.set(age * 5, angle, i);
-      this.marker.scale.set(size, size * 2.6, size);
-      this.marker.updateMatrix();
-      this.burst.setMatrixAt(i, this.marker.matrix);
-    }
-    this.burst.instanceMatrix.needsUpdate = true;
+    const aura = this.club.aura;
+    if (!aura) return;
+    aura.visible = true;
+    aura.userData.animate(reduced ? 0 : seconds, energy);
+  }
+  // Show the same wind-up, discharge and recovery at a smaller scale on the rack.
+  preview(seconds, reduced, demoTime) {
+    const t = reduced ? 0 : demoTime % 3.6;
+    const pull = T.MathUtils.smoothstep(t, 0.3, 1.76);
+    const hit = T.MathUtils.smoothstep(t, 2.04, 2.22);
+    const recovery = T.MathUtils.smoothstep(t, 2.25, 2.88);
+    this.head.position.z = 0.115 * pull - 0.21 * hit + 0.095 * recovery;
+    this.head.rotation.x = 0.11 * pull - 0.19 * hit + 0.08 * recovery;
+    this.chargeEffects(seconds, reduced ? 0.35 : pull * (1 - T.MathUtils.smoothstep(t, 2.14, 2.43)), reduced);
+    this.impact.position.copy(this.root.position);
+    this.impact.position.y += 0.14;
+    this.impact.quaternion.copy(this.root.quaternion);
+    this.impact.scale.setScalar(0.55);
+    this.burst.userData.animate((t - 2.14) * 1000, 1);
   }
   pose(view, own, dt, now, time) {
     const swing = this.released != null && now - this.released < this.duration;
@@ -532,8 +574,13 @@ export class Putter {
   dispose() {
     // The depth and silhouette passes share the original geometries.
     const resources = new Set();
-    this.burst.dispose();
     this.dashes.dispose();
+    for (const { burst } of this.models.values()) {
+      burst.dispose();
+      resources.add(burst.geometry);
+      resources.add(burst.material);
+    }
+    this.impact.removeFromParent();
     for (const g of [this.root, this.guide, ...Array.from(this.models.values(), (c) => c.model)])
       g.traverse((m) => {
         if (m.isMesh) {

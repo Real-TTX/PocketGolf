@@ -83,6 +83,8 @@ Unter **Ausrüstung** kannst du zwölf Kugeln mit sieben Schlägern kombinieren.
 
 Mit **Galaxie** spielst du einen kleinen Gasplaneten mit Ringen, Mond und Sternenstaub. Auch die anderen Effektkugeln tragen eigene Details wie Eiskristalle, Blitze oder Blütenblätter. Clubweiß und Achter bleiben schlicht. Die Effekte verändern weder den Kugelradius noch das Rollverhalten. Am Loch ziehen sie sich zurück. Wenn auf deinem Gerät reduzierte Bewegung eingestellt ist, bleiben die Verzierungen ruhig und die Leuchtspuren entfallen.
 
+Im Reiter **Schläger** siehst du eine Vorschau vom Ausholen bis zum Abschlag. Beim Inferno wachsen die Flammen mit dem Ausholen. Die Schlagstärke bestimmt, wie viele Funken beim Ballkontakt fliegen und wie weit sie streuen. Wellenreiter wirft Gischt auf, Gletscher lässt Eiskristalle wachsen, und Kirschblüte verteilt Blütenblätter. Hochvolt schickt Blitze über den Schaft. Bei Eklipse kreisen Sterne um eine kleine Sonnenfinsternis. Der Profi bleibt bei einer leuchtenden Zielmarke und einem kurzen Funkeln.
+
 ## Eigene Bahnen
 
 Im **Bahneditor** gibt es drei Speicherplätze im aktuellen Browser. Jeder Kurs hat eine bis neun Bahnen. Wähle eine Spielwelt und passe Länge, Breite, Brücke oder Tunnel an. Verschiebe die fünf Punkte für Kurven und ändere die Höhe des ausgewählten Punktes. Wähle ein Bauteil und tippe auf die Bahn. Ein Portal braucht einen Ein- und einen Ausgang. Rot markierte Teile stehen zu dicht zusammen.

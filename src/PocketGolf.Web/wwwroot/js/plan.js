@@ -8,6 +8,57 @@ import { skins } from './course.js';
 import { clubs } from './putter.js';
 import { witnessedStroke } from './spectator.js';
 import { drawPlanet } from './planet-icon.js';
+
+// Keep the decorative part behind the blade so the aiming line stays readable.
+function bladeEffect(ctx, club, trim, pull, time) {
+  const length = 0.13 + pull * 0.47;
+  ctx.fillStyle = ctx.strokeStyle = trim;
+  ctx.lineWidth = 0.07;
+  ctx.beginPath();
+  if (club === 'volt' || club === 'tidal') {
+    ctx.moveTo(-0.15, -0.5);
+    if (club === 'volt') {
+      for (let i = 1; i < 10; i++) {
+        const extent = i % 2 ? length * (0.8 + 0.2 * Math.cos(time * 16 + i)) : 0;
+        ctx.lineTo(-0.2 - extent, i * 0.1 - 0.5);
+      }
+      ctx.lineTo(-0.15, 0.5);
+    } else {
+      const crest = -0.24 - length * (1 + 0.14 * Math.sin(time * 6));
+      ctx.bezierCurveTo(crest, -0.4, -0.12, -0.1, crest, 0.08);
+      ctx.bezierCurveTo(crest + 0.05, 0.42, -0.28, 0.6, -0.15, 0.33);
+    }
+    ctx.stroke();
+  } else if (club === 'eclipse') {
+    ctx.ellipse(-0.2 - length * 0.4, 0, length * 0.49, 0.38, Math.sin(time * 2) * 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = '#401b6b';
+    ctx.fill();
+    ctx.stroke();
+  } else if (club === 'inferno' || club === 'glacier' || club === 'blossom') {
+    for (let i = -2; i <= 2; i++) {
+      const y = i * 0.21;
+      const tip = -0.19 - length * (0.9 + 0.18 * Math.sin(time * 10 + i * 2.4));
+      if (club === 'blossom') {
+        ctx.beginPath();
+        ctx.ellipse(tip, y, 0.11, 0.066, time * 2 + i, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.moveTo(-0.14, y - 0.12);
+        ctx.lineTo(tip, y + (club === 'inferno' ? 0.07 * Math.cos(time * 9 + i) : 0));
+        ctx.lineTo(-0.14, y + 0.12);
+      }
+    }
+    if (club === 'inferno') {
+      const fire = ctx.createLinearGradient(-0.2, 0, -0.2 - length, 0);
+      fire.addColorStop(0, trim);
+      fire.addColorStop(0.7, '#ff7824');
+      fire.addColorStop(1, '#ff3824');
+      ctx.fillStyle = fire;
+    }
+    if (club !== 'blossom') ctx.fill();
+  }
+}
+
 export class PlanView {
   constructor(canvas) {
     this.canvas = canvas;
@@ -155,7 +206,7 @@ export class PlanView {
       }
     }
     this.drawCup(circle);
-    this.drawClub(ctx);
+    this.drawClub(ctx, t);
     for (const b of this.state.players) {
       if (b.holed) continue;
       if (b.phased) circle(b.x, b.z, 0.49, '#b5ffc7');
@@ -168,21 +219,45 @@ export class PlanView {
     }
     ctx.restore();
   }
-  drawClub(ctx) {
-    const active = this.state.activePlayerId;
-    if (!active || active === this.id) return;
-    const swing = this.stroke?.previous.id === active && performance.now() - this.stroke.at < 230;
+  strike(strength) {
+    const previous = this.state?.players.find((p) => p.id === this.id);
+    if (!previous) return;
+    const pose = { angle: this.angle, pull: this.swingPull ?? this.charge ?? 0, strike: strength };
+    this.stroke = { previous, pose, at: performance.now() };
+  }
+  drawClub(ctx, scale) {
+    const active = this.state.activePlayerId ?? this.id;
+    const now = performance.now();
+    const swing = !this.reduced.matches && this.stroke?.previous.id === active && now - this.stroke.at < 310;
+    const local = active === this.id;
+    if (!swing && local && !this.enabled) return;
     const pose = swing ? this.stroke.pose : this.state.putter;
-    if (!pose || (pose.strike && !swing)) return;
+    const ownAim = local && !swing;
+    if (!ownAim && (!pose || (pose.strike && !swing))) return;
     const golfer = swing ? this.stroke.previous : this.state.players.find((p) => p.id === active);
-    if (!golfer) return;
+    if (!golfer || golfer.holed) return;
     const colors = clubs[golfer.club] || clubs.classic;
-    const t = swing ? Math.min(1, (performance.now() - this.stroke.at) / 230) : 0;
-    const offset = (0.72 + 0.84 * pose.pull) * (1 - t) ** 4;
+    const pull = ownAim ? (this.swingPull ?? this.charge ?? 0) : pose.pull;
+    const age = swing ? now - this.stroke.at : 0;
+    const t = Math.min(1, age / 230);
+    const offset = (0.72 + 0.84 * pull) * (1 - t) ** 4;
     ctx.save();
     ctx.translate(golfer.x, golfer.z);
-    ctx.rotate(pose.angle);
-    ctx.translate(-offset + t * (pose.strike || 0), 0);
+    ctx.rotate(ownAim ? this.angle : pose.angle);
+    if (age > 32 && scale > 3) {
+      ctx.save();
+      const progress = (age - 32) / 278;
+      ctx.globalAlpha = 1 - progress;
+      const reach = 0.34 + progress * (0.4 + pose.strike);
+      const count = golfer.club === 'inferno' ? 13 : 7;
+      for (let i = 0; i < count; i++) {
+        ctx.rotate(2.4);
+        ctx.fillStyle = i % 2 ? colors.trim : colors.shaft;
+        ctx.fillRect(reach * (i % 3 ? 1 : 0.76), -0.04, 0.23 * (1 - progress), 0.08);
+      }
+      ctx.restore();
+    }
+    ctx.translate(-offset + (swing ? t * pose.strike : 0), 0);
     ctx.globalAlpha = 1 - t;
     ctx.fillStyle = colors.shaft;
     ctx.fillRect(-0.15, 0, 0.12, 1.65);
@@ -190,6 +265,8 @@ export class PlanView {
     ctx.fillRect(-0.2, -0.58, 0.36, 1.16);
     ctx.fillStyle = colors.trim;
     ctx.fillRect(0.06, -0.58, 0.1, 1.16);
+    if (scale > 4 && t < 0.6)
+      bladeEffect(ctx, golfer.club, colors.trim, pull * (1 - t), this.reduced.matches ? 0 : now * 0.001);
     ctx.restore();
   }
   // Keep the flag on the far edge and the opening clear of aim lines.

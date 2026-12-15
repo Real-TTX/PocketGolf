@@ -59,3 +59,40 @@ test('element effects share one batch per ball and remain visible at rest', () =
     mesh.material.dispose();
   }
 });
+
+test('each club animates in the rack with the same reusable geometry as on the course', (t) => {
+  const putter = new Putter(new T.Scene());
+  t.after(() => putter.dispose());
+  const animations = new Set();
+  for (const id of Object.keys(clubs)) {
+    putter.equip(id);
+    const { aura, burst } = putter.club;
+    putter.preview(0, false, 0);
+    const initial = aura?.geometry.attributes.position.array.slice();
+    putter.preview(1.87, false, 1.87);
+    if (id !== 'classic') {
+      assert.equal(aura.parent, putter.head);
+      assert.ok(aura.visible && !aura.material.depthWrite);
+      const { position, color } = aura.geometry.attributes;
+      assert.ok(position.array.every(Number.isFinite) && color.array.every(Number.isFinite));
+      assert.equal(position.count, color.count);
+      assert.ok(Math.max(...aura.geometry.index.array) < position.count);
+      assert.notDeepEqual(position.array, initial);
+      animations.add(position.array.join(','));
+      putter.preview(2.4, true, 2.4);
+      const calm = position.array.slice();
+      putter.preview(5.2, true, 5.2);
+      assert.deepEqual(position.array, calm);
+      assert.equal(putter.burst.visible, false);
+    }
+    putter.preview(2.23, false, 2.23);
+    assert.ok(burst.visible && burst.instanceMatrix.array.every(Number.isFinite));
+    putter.preview(3.21, false, 3.21);
+    assert.ok(!burst.visible);
+    putter.equip('classic');
+    putter.equip(id);
+    assert.equal(putter.club.aura, aura);
+    assert.equal(putter.impact.children.length, 1);
+  }
+  assert.equal(animations.size, 6);
+});

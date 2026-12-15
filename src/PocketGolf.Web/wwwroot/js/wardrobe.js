@@ -26,10 +26,10 @@ function createStudio() {
   scene.add(key, rim, new T.HemisphereLight('#e5ffff', '#82a5bf', 1.65));
   const putter = new Putter(scene);
   putter.root.visible = true;
-  putter.root.scale.setScalar(1.18);
-  putter.root.position.set(0.44, 0, 0);
+  putter.root.scale.setScalar(1.07);
+  putter.root.position.set(0.49, -0.07, 0);
   let ball;
-  function paint(skin, club, seconds, reduced) {
+  function paint(skin, club, seconds, reduced, demoTime) {
     if (ball?.id !== skin) {
       if (ball) removeBall(scene, ball);
       ball = makeBall(skin);
@@ -44,7 +44,7 @@ function createStudio() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       renderer.setDrawingBufferSize(w, h, dpr);
-      camera.top = Math.max(0.65, (1.44 * h) / w);
+      camera.top = Math.max(0.7, (1.44 * h) / w);
       camera.bottom = -camera.top;
       camera.right = (camera.top * w) / h;
       camera.left = -camera.right;
@@ -52,7 +52,7 @@ function createStudio() {
     }
     putter.equip(club);
     putter.root.rotation.y = 0.44 + Math.sin(seconds * 1.21) * 0.21;
-    putter.club.stripe.emissiveIntensity = 0.6 + Math.sin(seconds * 3) * 0.38;
+    putter.preview(seconds, reduced, demoTime);
     if (ball.planet) ball.mesh.rotation.set(-0.08, seconds * 0.31, 0.33, 'ZXY');
     else ball.mesh.rotation.set(-0.34, Math.sin(seconds * 1.25) * 0.6, -0.08);
     ballEffects(ball, camera, seconds, 0, 0, 1, true, reduced);
@@ -78,7 +78,9 @@ export function wardrobePanel({ skin, club, onChange }) {
   panel.append(preview, caption, tabs, options, save);
 
   let showingClubs = false;
+  let selectedAt = 0;
   function select() {
+    selectedAt = performance.now();
     caption.textContent = skins[skin].label + '  /  ' + clubs[club].label;
     preview.style.setProperty('--swatch', skins[skin].color);
     preview.style.setProperty('--trim', clubs[club].trim);
@@ -133,7 +135,10 @@ export function wardrobePanel({ skin, club, onChange }) {
   function render(now = performance.now()) {
     if (!panel.isConnected || !panel.closest('dialog[open]')) return false;
     last = now;
-    if (studio?.canvas.parentNode === preview) studio.paint(skin, club, reduced ? 0 : now * 0.001, reduced);
+    if (studio?.canvas.parentNode === preview) {
+      const demoTime = showingClubs ? Math.max(0, now - selectedAt) * 0.001 : 0;
+      studio.paint(skin, club, reduced ? 0 : now * 0.001, reduced, demoTime);
+    }
     return true;
   }
   function frame(now) {
