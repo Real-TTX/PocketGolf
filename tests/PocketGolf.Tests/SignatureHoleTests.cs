@@ -7,10 +7,14 @@ namespace PocketGolf.Tests;
 public sealed class SignatureHoleTests
 {
     [Fact]
-    public void FeaturedHolesHaveTwentyFourDistinctObjectives()
+    public void FeaturedHolesHaveThirtyDistinctObjectives()
     {
-        var ids = Courses.All.SelectMany(c => new[] { c.Holes[4].Shortcut!.Kind, c.Holes[6].Shortcut!.Kind, c.Holes[8].Finale!.Kind });
-        Assert.Equal(24, ids.Distinct().Count());
+        static string Objective(Hole hole) => hole.Finale?.Kind ?? hole.Shortcut?.Kind ??
+            string.Join("+", hole.Tricks.Select(t => t.Kind));
+        var ids = Courses.All.SelectMany(c => new[] { Objective(c.Holes[4]), Objective(c.Holes[6]), Objective(c.Holes[8]) });
+        Assert.Equal(30, ids.Distinct().Count());
+        Assert.Equal(16, Courses.All.SelectMany(c => new[] { c.Holes[4].Shortcut, c.Holes[6].Shortcut })
+            .OfType<Shortcut>().Select(s => s.Kind).Distinct().Count());
         foreach (var c in Courses.All)
             Assert.NotEqual(c.Holes[6].Track.Sections, c.Holes[8].Track.Sections);
     }

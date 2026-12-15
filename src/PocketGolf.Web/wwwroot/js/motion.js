@@ -17,6 +17,7 @@ export function expandMotion(state, packet) {
       id: p.id,
       name: old.name,
       skin: old.skin,
+      ...('club' in old ? { club: old.club } : {}),
       isBot: old.isBot,
       x: p.x,
       z: p.z,
@@ -36,7 +37,7 @@ export function expandMotion(state, packet) {
       canJump: p.canJump ?? false,
     });
   }
-  return { ...state, ...packet, players };
+  return { ...state, ...packet, putter: packet.putter ?? null, players };
 }
 
 // The server can start broadcasting after it binds a connection but before

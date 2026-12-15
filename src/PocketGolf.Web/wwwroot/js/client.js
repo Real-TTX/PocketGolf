@@ -8,6 +8,8 @@ import { aimYaw, MouseLook } from './orbit.js';
 import { CameraLock } from './camera-lock.js';
 import { roomStream } from './motion.js';
 import { dropMs, justScored } from './cup.js';
+import { publishAim } from './spectator.js';
+import { wardrobePanel } from './wardrobe.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = createAudio();
@@ -57,15 +59,31 @@ function elem(tag, text, cls) {
   return node;
 }
 const modeNames = { simultaneous: 'Alle gleichzeitig', turns: 'Nacheinander', duel: 'Duell' };
-const courseOrder = ['harbor', 'alpine', 'lunar', 'comic', 'oasis', 'castle', 'spooky', 'kitchen'];
+const courseOrder = [
+  'harbor',
+  'arcade',
+  'expedition',
+  'alpine',
+  'lunar',
+  'comic',
+  'oasis',
+  'castle',
+  'spooky',
+  'kitchen',
+];
 const pending = new Set(),
   cacheKey = 'pocketgolf.room',
-  skinKey = 'pocketgolf.skin';
+  skinKey = 'pocketgolf.skin',
+  clubKey = 'pocketgolf.club';
 let catalog,
   session,
   courseIndex = 0,
   botCount = 0,
   skin = 'classic',
+  club = 'classic',
+  editor,
+  editing = false,
+  practicing = false,
   state = null,
   hub = null,
   connecting = null;
@@ -90,6 +108,7 @@ let connectionLost = false,
   previousMode = 'home';
 try {
   skin = localStorage.getItem(skinKey) || skin;
+  club = localStorage.getItem(clubKey) || club;
 } catch {}
 function remember(storage, key, value) {
   try {
@@ -108,6 +127,10 @@ const mine = () => String(session?.account?.id);
 const golfer = () => state?.players.find((p) => p.id === mine());
 const currentCourse = () => catalog?.courses[courseIndex];
 const courseFor = (id) => catalog?.courses.find((c) => c.id === id);
+const roomCourse = (s) =>
+  s.customTheme
+    ? { id: s.code, theme: s.customTheme, name: s.customName, holes: [s.hole] }
+    : courseFor(s.courseId);
 function toast(message) {
   clearTimeout(noticeTimer);
   $('notice').textContent = message;
@@ -178,6 +201,8 @@ function help() {
     'Im Stand kannst du alternativ die Leertaste oder den Schlagknopf halten und zum Schlagen loslassen. Beim Aufladen kannst du mit den Pfeiltasten oder durch seitliches Ziehen nachzielen. Esc bricht ab.',
     'Mit J oder „Lupfer“ spielst du den nächsten Schlag im Bogen. Ein zweiter Tipp schaltet zurück zum Putt.',
     'Im Duell gewinnt, wer die meisten Bahnen für sich entscheidet. In den anderen Modi zählen die wenigsten Schläge über den gesamten Kurs.',
+    'Beim Zuschauen siehst du den Schläger des aktiven Spielers. In der Ausrüstung wählst du Kugel und Schläger getrennt.',
+    'Spiele durch ein Portal, um auf einem anderen Abschnitt herauszukommen. Lichtwände lassen dich bei einem schnellen, direkten Treffer durch.',
     'Die gelbe Linie zeigt den ungefähren Abpraller an der Bande oder die Stoßrichtung einer ruhenden Kugel. Triff sie mittig für einen kräftigen Stoß.',
     'Landest du im Aus, geht es vom letzten Schlagort weiter. Der Versuch zählt. Nach zwölf Schlägen endet die Bahn für deine Kugel.',
   ])
@@ -202,25 +227,50 @@ function playerBall(id) {
   return node;
 }
 function wardrobe() {
-  const list = elem('div', null, 'skinlist');
-  for (const id of catalog?.skins || Object.keys(skins)) {
-    const b = elem('button', null, 'skinbtn');
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String((golfer()?.skin || skin) === id));
-    b.append(playerBall(id), document.createTextNode((skins[id] || skins.classic).label));
-    b.onclick = () =>
-      once('skin', async () => {
-        if (state) accept(await hub.invoke('SetSkin', id));
-        skin = id;
-        remember(localStorage, skinKey, id);
-        refreshClub?.();
-        wardrobe();
-      });
-    list.append(b);
-  }
-  showDialog('Meine Kugel', [list]);
+  const panel = wardrobePanel({
+    skin: golfer()?.skin || skin,
+    club: golfer()?.club || club,
+    async onChange(nextSkin, nextClub) {
+      if (state) accept(await hub.invoke('Equip', nextSkin, nextClub));
+      skin = nextSkin;
+      club = nextClub;
+      remember(localStorage, skinKey, skin);
+      remember(localStorage, clubKey, club);
+      refreshClub?.();
+      if (panel.isConnected && $('dialog').open) dismissDialog();
+    },
+  });
+  showDialog('Ausrüstung', [panel]);
 }
 $('skinNav').onclick = wardrobe;
+$('editorNav').onclick = () => once('editor', openEditor);
+async function openEditor() {
+  if (!catalog.allowEditor || state) return;
+  if (!editor) {
+    const { courseEditor } = await import('./editor.js');
+    editor = courseEditor(
+      catalog,
+      () => {
+        editing = false;
+        refreshClub?.();
+      },
+      async (draft, mode, bots, test) => {
+        await connect();
+        practicing = test;
+        try {
+          await stream.enter(() => hub.invoke('CreateCustom', draft, mode, bots, skin, club, test));
+        } catch (e) {
+          practicing = false;
+          throw e;
+        }
+      },
+    );
+  }
+  if (state) return;
+  editing = true;
+  editor.open(currentCourse().theme, $('mode').value, botCount);
+  refreshClub?.();
+}
 $('clubNav').onclick = () => {
   if (!$('dialog').open && !state) {
     $('home').scrollIntoView();
@@ -407,6 +457,10 @@ function clearRoom() {
   $('home').hidden = false;
   $('dialog').close();
   previousMode = 'home';
+  if (practicing) {
+    practicing = false;
+    once('editor', openEditor);
+  }
   refreshClub?.();
   $('joinCode').value = '';
   chooseTab(false);
@@ -487,12 +541,14 @@ $('createForm').onsubmit = (e) => {
   once('enter', async () => {
     if (!currentCourse()) return;
     await connect();
-    await stream.enter(() => hub.invoke('Create', currentCourse().id, $('mode').value, botCount, skin));
+    await stream.enter(() =>
+      hub.invoke('CreateRound', currentCourse().id, $('mode').value, botCount, skin, club),
+    );
   });
 };
 async function join(code) {
   await connect();
-  await stream.enter(() => hub.invoke('Join', code.trim().toUpperCase(), skin));
+  await stream.enter(() => hub.invoke('JoinRound', code.trim().toUpperCase(), skin, club));
   $('dialog').close();
 }
 $('joinForm').onsubmit = (e) => {
@@ -508,7 +564,10 @@ $('browse').onclick = () =>
     for (const r of rooms) {
       const b = elem('button', null, 'roomoption');
       b.append(
-        elem('strong', courseFor(r.courseId)?.name || r.courseId),
+        elem(
+          'strong',
+          r.customName ? 'Eigenbau · ' + r.customName : courseFor(r.courseId)?.name || r.courseId,
+        ),
         elem('span', r.code + ' · ' + r.players + '/' + r.maxPlayers),
       );
       b.onclick = () => once('enter', () => join(r.code));
@@ -553,6 +612,11 @@ function prepareHole(theme, hole, delay) {
   }, delay);
 }
 function enterMode(target) {
+  if (editing) {
+    editing = false;
+    editor.hide();
+  }
+  if (target === 'game' || target === 'result') $('launch')?.remove();
   if (target === previousMode) {
     if (target === 'lobby') refreshClub?.();
     return;
@@ -587,12 +651,13 @@ function accept(s, initial = false) {
   }
   if (justScored(previous, current)) scoreMoment(current, s.hole.par);
   if (prior?.code !== s.code) remember(sessionStorage, cacheKey, s.code);
-  const c = courseFor(s.courseId),
+  const c = roomCourse(s),
     theme = c?.theme || s.courseId;
   if (s.phase === 'lobby') {
     enterMode('lobby');
     if (prior?.code !== s.code || prior.phase !== 'lobby') prepareHole(theme, s.hole, 0);
-    $('lobbyMeta').textContent = modeNames[s.mode] + ' · ' + s.holeCount + ' Bahnen';
+    $('lobbyMeta').textContent =
+      modeNames[s.mode] + ' · ' + s.holeCount + (s.holeCount === 1 ? ' Bahn' : ' Bahnen');
     $('lobbyCourse').textContent = c?.name || s.courseId;
     $('lobbyImg').src = 'img/' + theme + '.webp';
     $('lobbyCount').textContent = s.players.length + ' / ' + s.maxPlayers;
@@ -684,6 +749,9 @@ function accept(s, initial = false) {
           ? 'Gleichstand!'
           : 'Runde beendet';
     $('resultCourse').textContent = (c?.name || s.courseId) + ' · ' + modeNames[s.mode];
+    $('result').querySelector('[data-leave]').textContent = practicing
+      ? 'Zurück zum Bahneditor'
+      : 'Zurück ins Clubhaus ↗';
     $('finalScores').replaceChildren(scoreTable());
   }
   if ($('dialog').open && $('dialogTitle').textContent === 'Spielstand' && scoresChanged(prior, s)) {
@@ -777,14 +845,14 @@ function gameMenu() {
       setOverview(!view.overhead);
       resumeGame();
     });
-  panel('Meine Kugel', wardrobe);
+  panel('Ausrüstung', wardrobe);
   panel('Spielanleitung', help);
   const soundLabel = () => (audio.enabled ? 'Ton ausschalten' : 'Ton einschalten');
   const sound = option(soundLabel(), () => {
     $('sound').click();
     sound.textContent = soundLabel();
   });
-  const exit = elem('button', 'Runde verlassen', 'linkbtn');
+  const exit = elem('button', practicing ? 'Zurück zum Bahneditor' : 'Runde verlassen', 'linkbtn');
   exit.onclick = () => once('leave', leave);
   showDialog('Spielmenü', [resume, options, exit]);
   resume.focus({ preventScroll: true });
@@ -963,6 +1031,7 @@ function tick(now) {
   view.chip = chip;
   view.swingPull = drag?.armed ? drag.pull : null;
   view.charge = drag?.armed ? drag.preview(now) : charging == null ? 0 : power();
+  publishAim(hub, state, mine(), view, now);
   if (charging != null) audio.charge(view.charge);
   view.draw();
   if (drag?.armed || charging != null) {
@@ -1160,8 +1229,10 @@ async function boot() {
     return;
   }
   catalog = settings.value;
-  catalog.courses.sort((a, b) => courseOrder.indexOf(a.theme) - courseOrder.indexOf(b.theme));
+  catalog.courses.sort((a, b) => courseOrder.indexOf(a.id) - courseOrder.indexOf(b.id));
   if (!catalog.skins.includes(skin)) skin = 'classic';
+  if (!catalog.clubs.includes(club)) club = 'classic';
+  $('editorNav').hidden = !catalog.allowEditor;
   paintCatalog();
   if (account.status === 'fulfilled') {
     session = account.value;
@@ -1169,9 +1240,10 @@ async function boot() {
   }
   refreshClub = clubhouse(
     () => ({
-      page: previousMode,
+      page: editing ? 'editor' : previousMode,
+      editor: catalog.allowEditor,
       course: state
-        ? courseFor(state.courseId) || {
+        ? roomCourse(state) || {
             id: state.courseId,
             theme: state.courseId,
             name: state.courseId,
@@ -1198,7 +1270,8 @@ async function boot() {
         const options = [...$('mode').options].filter((o) => !o.disabled);
         $('mode').value = options[(options.findIndex((o) => o.selected) + 1) % options.length].value;
         updateBots();
-      } else if (id === 'join') joinMenu();
+      } else if (id === 'editor') $('editorNav').click();
+      else if (id === 'join') joinMenu();
       else if (id === 'leave') once('leave', leave);
       else if (id === 'portal') location.assign('/');
       else if (id === 'admin') location.assign('/Admin/PocketGolf');
@@ -1243,4 +1316,9 @@ function joinMenu(code = '') {
   showDialog('Lobby beitreten', [form]);
   input.focus();
 }
-boot().catch(report);
+boot().catch((error) => {
+  report(error);
+  const retry = elem('button', 'Erneut laden', 'primary');
+  retry.onclick = () => location.reload();
+  showDialog('Das Clubhaus konnte nicht starten', [retry]);
+});

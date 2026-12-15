@@ -26,7 +26,8 @@ export function outskirts(g, theme, hole, kit) {
     const hills = lowHills[theme];
     for (let i = 0; i < 32; i++) {
       const angle = (i * Math.PI) / 16,
-        dist = 48 + random(i) * 18;
+        // Even the largest outcrop must clear every corner of an XXL course.
+        dist = Math.max(48, Math.hypot(edge, end) + 22) + random(i) * 18;
       const height = (theme === 'harbor' ? 3 : 5) + random(i + 43) * 7;
       shape(
         g,

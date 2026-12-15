@@ -6,14 +6,15 @@ using PocketGolf.Web.Game;
 
 namespace PocketGolf.Web;
 
-public sealed record RoomListing(string Code, string CourseId, string Mode, int Players, int MaxPlayers, string Phase);
+public sealed record RoomListing(string Code, string CourseId, string Mode, int Players, int MaxPlayers, string Phase,
+    string? CustomName = null);
 internal sealed record Frame(string[] Connections, RoomSnapshot State, bool Motion);
 internal sealed record Score(long AccountId, int Strokes, bool Won);
 internal sealed record RoundResult(Guid Round, string Course, Score[] Scores);
 
 /// <summary>Connection ownership and room mutations share one lock. Reconnecting replaces the old transport
 /// without duplicating a seat, and expired seats leave through the same transition as an explicit departure.</summary>
-public sealed class RoomRegistry(GolfSettingsStore settings)
+public sealed partial class RoomRegistry(GolfSettingsStore settings)
 {
     private sealed class Table(GameRoom room)
     {
@@ -56,13 +57,27 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
         lock (gate) return new(connections.Count, tables.Values.Count(t => t.State.Phase == "playing"));
     }
 
-    public RoomSnapshot Create(GameAccount me, string connection, string course, string mode, int bots, string skin, bool motion = false)
+    public RoomSnapshot Create(GameAccount me, string connection, string course, string mode, int bots, string skin,
+        bool motion = false, string club = "classic") =>
+        Open(me, connection, Courses.Get(course), mode, bots, skin, club, false, motion);
+
+    public RoomSnapshot CreateCustom(GameAccount me, string connection, CourseDraft draft, string mode, int bots,
+        string skin, string club, bool practice, bool motion = false) =>
+        Open(me, connection, Workshop.Build(draft), practice ? "simultaneous" : mode, practice ? 0 : bots,
+            skin, club, practice, motion);
+
+    private RoomSnapshot Open(GameAccount me, string connection, Course course, string mode, int bots,
+        string skin, string club, bool practice, bool motion)
     {
         lock (gate)
         {
             CheckFree(me.Id);
             var limits = settings.Current;
-            if (!limits.EnabledCourses.Contains(course)) throw new InvalidOperationException("Dieser Kurs ist nicht freigegeben.");
+            var custom = course.Id == Workshop.Id;
+            if (custom && !limits.AllowEditor) throw new InvalidOperationException("Der Bahneditor ist deaktiviert.");
+            if (custom ? !limits.EnabledCourses.Any(id => Courses.Get(id).Theme == course.Theme)
+                       : !limits.EnabledCourses.Contains(course.Id))
+                throw new InvalidOperationException("Dieser Kurs ist nicht freigegeben.");
             if (bots < 0 || bots > limits.MaxBots || bots >= limits.MaxPlayers)
                 throw new InvalidOperationException("Die Botanzahl überschreitet das Raumlimit.");
             if (mode == "duel" && limits.MaxPlayers < 2)
@@ -70,21 +85,23 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
             string code;
             do { code = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6); }
             while (tables.ContainsKey(code));
-            var table = new Table(new GameRoom(code, course, mode, bots, limits.MaxPlayers));
-            var state = AddPlayer(table, me, connection, skin, motion);
+            var table = new Table(new GameRoom(code, course, mode, bots, practice ? 1 : limits.MaxPlayers));
+            AddPlayer(table, me, connection, skin, motion, club);
+            if (practice) table.State = table.Game.Start(accounts[me.Id].Id);
             tables.Add(code, table);
-            return state;
+            return table.State;
         }
     }
 
-    public RoomSnapshot Join(GameAccount me, string connection, string code, string skin, bool motion = false)
+    public RoomSnapshot Join(GameAccount me, string connection, string code, string skin, bool motion = false,
+        string club = "classic")
     {
         lock (gate)
         {
             CheckFree(me.Id);
             if (!tables.TryGetValue(code?.Trim() ?? "", out var table))
                 throw new InvalidOperationException("Diesen Raum gibt es nicht mehr.");
-            return AddPlayer(table, me, connection, skin, motion);
+            return AddPlayer(table, me, connection, skin, motion, club);
         }
     }
 
@@ -114,6 +131,7 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
         lock (gate)
         {
             if (!connections.Remove(connection, out var seat)) return;
+            seat.Table.Game.StopAiming(seat.Id);
             seat.Connection = null;
             seat.Expires = DateTimeOffset.UtcNow.AddSeconds(60);
         }
@@ -160,17 +178,18 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
     }
 
     private static RoomListing Describe(Table t) =>
-        new(t.State.Code, t.State.CourseId, t.State.Mode, t.State.Players.Count(), t.State.MaxPlayers, t.State.Phase);
+        new(t.State.Code, t.State.CourseId, t.State.Mode, t.State.Players.Count, t.State.MaxPlayers, t.State.Phase,
+            t.State.CustomName);
 
     private void CheckFree(long account)
     {
         if (accounts.ContainsKey(account)) throw new InvalidOperationException("Du hast bereits einen Platz. Verlasse zuerst den anderen Raum.");
     }
 
-    private RoomSnapshot AddPlayer(Table table, GameAccount me, string connection, string skin, bool motion)
+    private RoomSnapshot AddPlayer(Table table, GameAccount me, string connection, string skin, bool motion, string club)
     {
         var seat = new Seat(me.Id, table);
-        table.State = table.Game.Join(seat.Id, me.Name, skin);
+        table.State = table.Game.Join(seat.Id, me.Name, skin, club);
         table.Seats.Add(me.Id, seat);
         accounts.Add(me.Id, seat);
         Bind(seat, connection, motion);
@@ -199,7 +218,8 @@ public sealed class RoomRegistry(GolfSettingsStore settings)
 
     private RoomSnapshot Update(Table table, RoomSnapshot next)
     {
-        if (table.State.Phase == "playing" && next.Phase == "finished")
+        // Player-built holes can be arbitrarily easy and must not farm profile wins.
+        if (table.State.Phase == "playing" && next.Phase == "finished" && next.CourseId != Workshop.Id)
         {
             var scores = next.Players.Where(p => !p.IsBot)
                 .Select(p => new Score(long.Parse(p.Id, CultureInfo.InvariantCulture), p.Total, next.WinnerIds.Contains(p.Id))).ToArray();

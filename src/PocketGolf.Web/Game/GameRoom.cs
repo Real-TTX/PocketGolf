@@ -6,17 +6,26 @@ public sealed record BallImpact(int Seq, string Kind, float Strength, float X, f
 
 public sealed record PlayerSnapshot(string Id, string Name, string Skin, bool IsBot, float X, float Z,
     float Vx, float Vz, int Strokes, int Total, bool Holed, IReadOnlyList<int> Scores, int Wins, bool Capped,
-    float Y, float Vy, bool Phased, bool Airborne, BallImpact? Impact, bool CanJump);
+    float Y, float Vy, bool Phased, bool Airborne, BallImpact? Impact, bool CanJump, string Club = "classic");
 
 public sealed record RoomSnapshot(string Code, string CourseId, string Mode, string Phase, string? HostId,
     string? ActivePlayerId, int HoleIndex, int HoleCount, Hole Hole, int MaxPlayers,
-    IReadOnlyList<PlayerSnapshot> Players, IReadOnlyList<string> WinnerIds, long Revision, float TrackTime);
+    IReadOnlyList<PlayerSnapshot> Players, IReadOnlyList<string> WinnerIds, long Revision, float TrackTime)
+{
+    public string? CustomName { get; init; }
+    public string? CustomTheme { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PutterPose? Putter { get; init; }
+}
 
-public sealed class GameRoom
+public sealed partial class GameRoom
 {
     public const int StrokeLimit = 12;
     public static IReadOnlyList<string> Skins { get; } =
-        Array.AsReadOnly<string>(["classic", "comet", "ember", "neon", "star", "eightball"]);
+        Array.AsReadOnly<string>(["classic", "comet", "ember", "neon", "star", "eightball",
+            "frost", "plasma", "honey", "koi", "cosmic", "pulse"]);
+    public static IReadOnlyList<string> Clubs { get; } =
+        Array.AsReadOnly<string>(["classic", "tidal", "inferno", "glacier", "blossom", "volt", "eclipse"]);
 
     private static readonly string[] BotNames = ["Bogey", "Chip", "Mulligan", "Birdie", "Caddie", "Divot", "Eagle"];
     private const double StepSize = .01;
@@ -40,6 +49,9 @@ public sealed class GameRoom
     private RoomSnapshot? _snapshot;
 
     public GameRoom(string code, string courseId, string mode, int bots, int maxPlayers = 8)
+        : this(code, Courses.Get(courseId), mode, bots, maxPlayers) { }
+
+    internal GameRoom(string code, Course course, string mode, int bots, int maxPlayers)
     {
         if (mode is not ("turns" or "simultaneous" or "duel"))
             throw new InvalidOperationException("Unbekannter Spielmodus.");
@@ -50,13 +62,14 @@ public sealed class GameRoom
             throw new InvalidOperationException("Für so viele Bots ist kein Platz.");
         _code = code;
         _mode = mode;
-        _course = Courses.Get(courseId);
+        _course = course;
         for (var i = 0; i < bots; i++)
-            _players.Add(new Golfer($"bot:{i + 1}", BotNames[i], Skins[(i + 1) % Skins.Count], true));
+            _players.Add(new Golfer($"bot:{i + 1}", BotNames[i], Skins[(i + 1) % Skins.Count], true)
+                { Club = Clubs[(i + 1) % Clubs.Count] });
         ArrangeTee();
     }
 
-    public RoomSnapshot Join(string playerId, string name, string skin = "classic")
+    public RoomSnapshot Join(string playerId, string name, string skin = "classic", string club = "classic")
     {
         lock (_gate)
         {
@@ -65,12 +78,12 @@ public sealed class GameRoom
             if (_players.Any(p => p.Id == playerId)) return Read();
             if (_phase != "lobby") throw new InvalidOperationException("Die Runde läuft bereits.");
             if (_players.Count >= _maxPlayers) throw new InvalidOperationException("Der Raum ist voll.");
-            ValidateSkin(skin);
+            ValidateGear(skin, club);
             name = string.IsNullOrWhiteSpace(name) ? "Gast" : name.Trim();
             // Humans tee off first. Keep each group's join order for turn rotation.
             var botIndex = _players.FindIndex(p => p.IsBot);
             _players.Insert(botIndex < 0 ? _players.Count : botIndex,
-                new Golfer(playerId, name, skin, false));
+                new Golfer(playerId, name, skin, false) { Club = club });
             _hostId ??= playerId;
             ArrangeTee();
             return Changed();
@@ -118,14 +131,18 @@ public sealed class GameRoom
         }
     }
 
-    public RoomSnapshot SetSkin(string playerId, string skin)
+    public RoomSnapshot SetSkin(string playerId, string skin) => SetGear(playerId, skin, null);
+
+    public RoomSnapshot SetGear(string playerId, string skin, string? club)
     {
         lock (_gate)
         {
             var p = Human(playerId);
-            ValidateSkin(skin);
-            if (p.Skin == skin) return Read();
+            club ??= p.Club;
+            ValidateGear(skin, club);
+            if (p.Skin == skin && p.Club == club) return Read();
             p.Skin = skin;
+            p.Club = club;
             return Changed();
         }
     }
@@ -144,7 +161,7 @@ public sealed class GameRoom
             if (!CanHit(p)) throw new InvalidOperationException("Die Kugel rollt noch.");
             var direction = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
             var speed = chip ? Hole.Chip.Speed : BallPhysics.MaxSpeed;
-            Hit(p, direction * Math.Max(.15f, (float)power * speed));
+            Hit(p, direction * Math.Max(.15f, (float)power * speed), chip);
             if (chip) BallPhysics.Launch(p, Hole.Chip.Lift * (float)power);
             return Changed();
         }
@@ -192,10 +209,12 @@ public sealed class GameRoom
         _players.FirstOrDefault(p => p.Id == playerId && !p.IsBot)
         ?? throw new InvalidOperationException("Du bist nicht in diesem Raum.");
 
-    private static void ValidateSkin(string skin)
+    private static void ValidateGear(string skin, string club)
     {
         if (!Skins.Contains(skin))
             throw new InvalidOperationException("Diese Kugel ist unbekannt.");
+        if (!Clubs.Contains(club))
+            throw new InvalidOperationException("Dieser Schläger ist unbekannt.");
     }
 
     private void ArrangeTee()
@@ -213,6 +232,7 @@ public sealed class GameRoom
 
     private void BeginHole()
     {
+        ResetPutter();
         _trackTime = 0;
         _holeScored = false;
         _turnInFlight = false;
@@ -234,14 +254,18 @@ public sealed class GameRoom
         _activeId = _mode == "simultaneous" ? null : _players[_holeIndex % _players.Count].Id;
     }
 
-    private void Hit(Golfer p, Vector2 velocity)
+    private void Hit(Golfer p, Vector2 velocity, bool chip = false)
     {
         p.RememberLie();
         p.Clock = _trackTime;
         p.Velocity = velocity;
         p.Strokes++;
         p.BotDelay = 1.05;
-        if (_mode != "simultaneous") _turnInFlight = true;
+        if (_mode != "simultaneous")
+        {
+            _turnInFlight = true;
+            ShowStrike(velocity, chip);
+        }
     }
 
     private bool CanHit(Golfer p) => !p.Holed && !IsMoving(p) &&
@@ -269,10 +293,12 @@ public sealed class GameRoom
         {
             if (!p.IsBot || !CanHit(p)) continue;
             p.BotDelay -= StepSize;
+            if (_mode != "simultaneous") ShowBotAim(p);
             if (p.BotDelay > 0) continue;
-            Hit(p, BotCaddie.Putt(Hole, p));
+            Hit(p, _botLine ?? BotCaddie.Putt(Hole, p));
         }
         _trackTime += (float)StepSize;
+        if (_turnInFlight && _trackTime - _strikeTime > .25f) _putter = null;
         BallPhysics.Step(Hole, _players, (float)StepSize, _trackTime);
         foreach (var p in _players)
         {
@@ -300,6 +326,7 @@ public sealed class GameRoom
 
     private void NextTurn(int after)
     {
+        ResetPutter();
         _activeId = null;
         for (var count = 1; count <= _players.Count; count++)
         {
@@ -313,6 +340,7 @@ public sealed class GameRoom
 
     private void ScoreHole()
     {
+        ResetPutter();
         _holeScored = true;
         _activeId = null;
         foreach (var p in _players) p.Scores.Add(p.Strokes);
@@ -335,6 +363,7 @@ public sealed class GameRoom
 
     private void Finish(string[] winners)
     {
+        ResetPutter();
         _winnerIds = Array.AsReadOnly(winners);
         _activeId = null;
         _phase = "finished";
@@ -359,5 +388,10 @@ public sealed class GameRoom
             p.Position.X, p.Position.Y, p.Velocity.X, p.Velocity.Y, p.Strokes,
             p.Scores.Sum() + (_holeScored ? 0 : p.Strokes), p.Holed,
             Array.AsReadOnly(p.Scores.ToArray()), p.Wins, p.Capped, p.Height, p.VerticalSpeed, p.PhaseSeconds > 0,
-            p.Airborne, p.Impact, CanJump(p))).ToArray()), _winnerIds, _revision, _trackTime);
+            p.Airborne, p.Impact, CanJump(p), p.Club)).ToArray()), _winnerIds, _revision, _trackTime)
+    {
+        CustomName = _course.Id == Workshop.Id ? _course.Name : null,
+        CustomTheme = _course.Id == Workshop.Id ? _course.Theme : null,
+        Putter = _putter
+    };
 }

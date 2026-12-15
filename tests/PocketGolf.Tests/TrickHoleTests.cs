@@ -9,7 +9,9 @@ public sealed class TrickHoleTests
     private static readonly int[] Numbers = [1, 2, 3, 4, 6, 8];
 
     public static IEnumerable<object[]> Holes() =>
-        from course in Courses.All from number in Numbers select new object[] { course.Id, number };
+        from course in Courses.All
+        from number in course.Id is "arcade" or "expedition" ? Enumerable.Range(1, 9) : Numbers
+        select new object[] { course.Id, number };
 
     [Theory]
     [MemberData(nameof(Holes))]
@@ -18,7 +20,7 @@ public sealed class TrickHoleTests
         var h = Courses.Get(world).Holes[number - 1];
         Assert.NotEmpty(h.Tricks);
         Assert.NotEqual(h.Name, h.Track.Tip);
-        foreach (var piece in h.Tricks.Where(p => p.Kind != "outlet"))
+        foreach (var piece in h.Tricks.Where(p => p.Kind is not ("outlet" or "exit")))
         {
             // Compare against the same floor, approach and neighbours with just this piece removed.
             var control = h with { Tricks = h.Tricks.Where(p => p != piece).ToArray() };
@@ -38,6 +40,7 @@ public sealed class TrickHoleTests
             {
                 case "peg": center.X += phase * p.Travel; radius += BallPhysics.Radius; break;
                 case "ram": center.Y += phase * p.Travel; radius += BallPhysics.Radius; break;
+                case "ghost":
                 case "rail":
                     float angle = p.Angle + phase * p.Travel;
                     axis = new(-MathF.Sin(angle), MathF.Cos(angle));

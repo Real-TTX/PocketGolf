@@ -35,11 +35,109 @@ export function surface(h, x, z, height, time) {
   return y;
 }
 
-function club() {
+export const clubs = {
+  classic: { label: 'Profi', base: '#243644', shaft: '#d2e3ec', trim: '#c6fb58' },
+  tidal: { label: 'Wellenreiter', base: '#155e82', shaft: '#aaeafa', trim: '#22ffca' },
+  inferno: { label: 'Inferno', base: '#6f1924', shaft: '#f67a3a', trim: '#ffe869' },
+  glacier: { label: 'Gletscher', base: '#3268cc', shaft: '#b8c5ff', trim: '#9fffff' },
+  blossom: { label: 'Kirschblüte', base: '#cc427a', shaft: '#ffcb9d', trim: '#ffdfed' },
+  volt: { label: 'Hochvolt', base: '#382448', shaft: '#83ab28', trim: '#d1ff38' },
+  eclipse: { label: 'Eklipse', base: '#21153b', shaft: '#b169ed', trim: '#ff92fc' },
+};
+
+function bladeShape(id) {
+  const shape = new T.Shape();
+  shape.moveTo(-0.52, -0.12);
+  shape.lineTo(0.52, -0.12);
+  shape.quadraticCurveTo(0.59, -0.12, 0.54, 0.04);
+  switch (id) {
+    case 'tidal':
+      shape.bezierCurveTo(0.53, 0.42, 0.23, 0.07, 0, 0.26);
+      shape.bezierCurveTo(-0.19, 0.44, -0.54, 0.3, -0.54, 0.04);
+      break;
+    case 'inferno':
+      for (const [x, z] of [
+        [0.4, 0.35],
+        [0.21, 0.12],
+        [0, 0.46],
+        [-0.21, 0.12],
+        [-0.4, 0.35],
+        [-0.54, 0.04],
+      ])
+        shape.lineTo(x, z);
+      break;
+    case 'glacier':
+      shape.lineTo(0.3, 0.29);
+      shape.lineTo(0, 0.4);
+      shape.lineTo(-0.3, 0.29);
+      shape.lineTo(-0.54, 0.04);
+      break;
+    case 'blossom':
+      shape.bezierCurveTo(0.53, 0.28, 0.29, 0.35, 0.18, 0.21);
+      shape.bezierCurveTo(0.14, 0.47, -0.14, 0.47, -0.18, 0.21);
+      shape.bezierCurveTo(-0.29, 0.35, -0.53, 0.28, -0.54, 0.04);
+      break;
+    case 'volt':
+      for (const [x, z] of [
+        [0.47, 0.4],
+        [0.3, 0.4],
+        [0.25, 0.15],
+        [0, 0.27],
+        [-0.25, 0.15],
+        [-0.3, 0.4],
+        [-0.47, 0.4],
+        [-0.54, 0.04],
+      ])
+        shape.lineTo(x, z);
+      break;
+    case 'eclipse':
+      shape.bezierCurveTo(0.47, 0.56, -0.47, 0.56, -0.54, 0.04);
+      break;
+    default:
+      shape.lineTo(0.42, 0.2);
+      shape.quadraticCurveTo(0, 0.35, -0.42, 0.2);
+      shape.lineTo(-0.54, 0.04);
+  }
+  shape.quadraticCurveTo(-0.59, -0.12, -0.52, -0.12);
+  return shape;
+}
+
+// Bake the rigid fittings once. Each finish costs three draw calls, regardless of detail.
+function batchParts(parts, materials) {
+  const result = new T.Group();
+  for (const material of materials) {
+    const positions = [],
+      normals = [];
+    for (const part of parts.children) {
+      if (part.material !== material) continue;
+      part.updateMatrix();
+      const geo = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry;
+      geo.applyMatrix4(part.matrix);
+      positions.push(...geo.attributes.position.array);
+      normals.push(...geo.attributes.normal.array);
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+    const mesh = new T.Mesh(geometry, material);
+    mesh.castShadow = true;
+    result.add(mesh);
+  }
+  return result;
+}
+
+function club(id) {
+  const finish = clubs[id];
   const model = new T.Group();
-  const graphite = new T.MeshStandardMaterial({ color: '#243644', roughness: 0.31, metalness: 0.27 });
-  const chrome = new T.MeshStandardMaterial({ color: '#d2e3ec', roughness: 0.21, metalness: 0.38 });
-  const stripe = new T.MeshStandardMaterial({ color: '#c6fb58', roughness: 0.35, emissive: '#446500' });
+  const graphite = new T.MeshStandardMaterial({ color: finish.base, roughness: 0.31, metalness: 0.27 });
+  const chrome = new T.MeshStandardMaterial({ color: finish.shaft, roughness: 0.21, metalness: 0.38 });
+  const stripe = new T.MeshStandardMaterial({
+    color: finish.trim,
+    roughness: 0.35,
+    emissive: finish.trim,
+    emissiveIntensity: 0.36,
+  });
+  const materials = [graphite, chrome, stripe];
   function part(geometry, material, x, y, z) {
     const m = new T.Mesh(geometry, material);
     m.position.set(x, y, z);
@@ -50,15 +148,7 @@ function club() {
   function bar(material, x, y, z, w, h, d) {
     return part(new T.BoxGeometry(w, h, d), material, x, y, z);
   }
-  const outline = new T.Shape();
-  outline.moveTo(-0.52, -0.12);
-  outline.lineTo(0.52, -0.12);
-  outline.quadraticCurveTo(0.59, -0.12, 0.54, 0.04);
-  outline.lineTo(0.42, 0.2);
-  outline.quadraticCurveTo(0, 0.35, -0.42, 0.2);
-  outline.lineTo(-0.54, 0.04);
-  outline.quadraticCurveTo(-0.59, -0.12, -0.52, -0.12);
-  const blade = new T.ExtrudeGeometry(outline, {
+  const blade = new T.ExtrudeGeometry(bladeShape(id), {
     depth: 0.15,
     bevelSegments: 3,
     bevelThickness: 0.038,
@@ -66,15 +156,25 @@ function club() {
     curveSegments: 6,
   });
   blade.rotateX(Math.PI / 2);
-  const face = part(blade, graphite, 0, 0.285, 0);
+  part(blade, graphite, 0, 0.285, 0);
   bar(chrome, 0, 0.205, -0.13, 1.04, 0.18, 0.065);
   bar(stripe, 0, 0.329, 0.065, 0.037, 0.008, 0.36);
   for (const sign of [-1, 1]) {
     const inset = bar(chrome, sign * 0.388, 0.327, 0.055, 0.15, 0.018, 0.23);
     inset.rotation.y = -sign * 0.19;
-    const weight = part(new T.CylinderGeometry(0.047, 0.047, 0.015, 16), graphite, sign * 0.39, 0.344, 0.051);
-    weight.receiveShadow = true;
+    part(new T.CylinderGeometry(0.054, 0.054, 0.015, 16), graphite, sign * 0.39, 0.344, 0.051);
+    if (id !== 'classic') {
+      part(new T.CylinderGeometry(0.036, 0.036, 0.019, 6), stripe, sign * 0.39, 0.348, 0.051);
+      bar(stripe, sign * 0.33, 0.21, -0.165, 0.21, 0.046, 0.01);
+    }
     bar(stripe, sign * 0.17, 0.326, 0.047, 0.012, 0.007, 0.21);
+  }
+  if (id === 'eclipse') {
+    part(new T.TorusGeometry(0.129, 0.021, 5, 28), stripe, 0, 0.343, 0.18).rotation.x = Math.PI / 2;
+  } else if (id === 'volt' || id === 'inferno') {
+    for (const sign of [-1, 1]) bar(stripe, 0.39 * sign, 0.33, 0.215, 0.061, 0.012, 0.2);
+  } else if (id === 'blossom' || id === 'glacier') {
+    part(new T.OctahedronGeometry(0.102), stripe, 0, 0.346, 0.19).scale.y = 0.51;
   }
   // Measure the blade and its inserts before adding the much longer shaft.
   const sweep = new PutterSweep(new T.Box3().setFromObject(model));
@@ -91,39 +191,50 @@ function club() {
   shaft(2.77, 3.8, 0.07, 0.085, graphite);
   shaft(2.78, 2.84, 0.075, 0.075, stripe);
   shaft(3.78, 3.82, 0.086, 0.086, chrome);
+  if (id !== 'classic') {
+    for (const from of [0.34, 0.44, 2.52, 2.62]) shaft(from, from + 0.048, 0.052, 0.052, stripe);
+    for (let i = 0; i < 7; i++) shaft(2.94 + i * 0.11, 2.97 + i * 0.11, 0.084, 0.084, chrome);
+  }
+  const head = batchParts(model, materials);
   // Keep the club ahead of the camera's transparent rail depth pass. Draw
   // its nearest surface only, so the weights and shaft don't stack opacity.
-  const depth = model.clone();
+  const depth = head.clone();
   const depthMaterial = new T.MeshBasicMaterial({ transparent: true, colorWrite: false });
   depth.renderOrder = -2;
   for (const mesh of depth.children) {
     mesh.material = depthMaterial;
     mesh.castShadow = false;
   }
-  model.renderOrder = -1;
+  head.renderOrder = -1;
   depth.visible = false;
-  model.add(depth);
+  head.add(depth);
   // When the blade is entirely inside a solid, leave a faint silhouette.
   const hint = new T.Mesh(
     blade,
     new T.MeshBasicMaterial({
-      color: '#d8ffaf',
+      color: finish.trim,
       transparent: true,
       depthFunc: T.GreaterDepth,
       depthWrite: false,
     }),
   );
   hint.visible = false;
-  face.add(hint);
-  return { model, sweep, depth, hint, materials: [graphite, chrome, stripe] };
+  head.add(hint);
+  return { model: head, sweep, depth, hint, materials, stripe };
 }
 
 export class Putter {
   constructor(scene) {
     this.root = new T.Group();
-    this.club = club();
-    this.head = this.club.model;
-    this.root.add(this.head);
+    this.models = new Map();
+    this.equip('classic');
+    this.burst = new T.InstancedMesh(
+      new T.OctahedronGeometry(1),
+      new T.MeshBasicMaterial({ depthWrite: false }),
+      10,
+    );
+    this.burst.frustumCulled = false;
+    this.root.add(this.burst);
     this.guide = new T.Group();
     this.ring = new T.Mesh(
       new T.RingGeometry(0.467, 0.494, 64),
@@ -174,9 +285,23 @@ export class Putter {
     this.marker = new T.Object3D();
     this.reset();
   }
+  equip(id) {
+    if (!Object.hasOwn(clubs, id)) id = 'classic';
+    if (id === this.finishId) return;
+    if (this.head) this.root.remove(this.head);
+    this.finishId = id;
+    if (!this.models.has(id)) this.models.set(id, club(id));
+    this.club = this.models.get(id);
+    this.head = this.club.model;
+    this.root.add(this.head);
+    this.club.sweep.reset();
+    this.setFade(0);
+  }
   reset() {
+    this.owner = null;
     this.released = null;
     this.pull = 0;
+    this.burst.visible = false;
     this.club.sweep.reset();
     this.setFade(0);
     this.root.visible = this.guide.visible = false;
@@ -202,6 +327,17 @@ export class Putter {
     this.finish = 0.24 + strength * 0.89;
     this.duration = (swing ? 200 : 245) + 60 * (0.55 - strength);
     this.pull = 0;
+  }
+  witness(now, player, pose) {
+    // Anchor the stroke at the last lie even if contact is the first packet
+    // we see. The ball itself is already moving in the incoming snapshot.
+    this.equip(player.club);
+    this.owner = player.id;
+    this.root.position.set(player.x, player.y || 0, player.z);
+    this.root.rotation.y = -Math.PI / 2 - pose.angle;
+    this.root.visible = true;
+    this.head.position.z = 0.72 + 0.84 * pose.pull;
+    this.strike(now, pose.strike);
   }
   // Preview only the free flight. Hazards, other balls and subsequent skips still
   // require judgement. The launch parameters come from the server's course card.
@@ -251,8 +387,14 @@ export class Putter {
     this.dashes.instanceMatrix.needsUpdate = true;
   }
   update(view, own, dt, now, time) {
+    this.equip(own?.player?.club);
+    if (this.owner !== own?.player?.id) {
+      this.reset();
+      this.owner = own?.player?.id;
+    }
     const visible = this.root.visible;
     this.pose(view, own, dt, now, time);
+    this.effects(now, view.reduced);
     if (!this.root.visible || !view.fades) {
       this.club.sweep.reset();
       if (this.fade) this.setFade(0);
@@ -262,10 +404,42 @@ export class Putter {
     const delta = blocked ? dt / 0.075 : -dt / 0.16;
     this.setFade(!visible || view.reduced ? Number(blocked) : clamp(this.fade + delta, 0, 1));
   }
+  effects(now, reduced) {
+    if (!this.root.visible) return;
+    const t = this.released == null ? 1 : (now - this.released) / this.duration;
+    const energy = reduced ? 0 : Math.max(this.pull, 1 - t);
+    this.club.stripe.emissiveIntensity = 0.36 + energy * 1.65;
+    this.burst.visible = this.finishId !== 'classic' && !reduced && t >= 0.12 && t < 0.94;
+    if (!this.burst.visible) return;
+    this.burst.material.color.copy(this.club.stripe.color);
+    const age = (t - 0.12) / 0.82;
+    for (let i = 0; i < this.burst.count; i++) {
+      const angle = i * 2.4;
+      const radius = 0.25 + age * (0.36 + this.finish * 0.44 + (i % 3) * 0.12);
+      const size = 0.05 * (1 - age);
+      this.marker.position.set(
+        Math.sin(angle) * radius,
+        0.26 + Math.sin(age * Math.PI) * (0.3 + i * 0.044),
+        Math.cos(angle) * radius,
+      );
+      this.marker.rotation.set(age * 5, angle, i);
+      this.marker.scale.set(size, size * 2.6, size);
+      this.marker.updateMatrix();
+      this.burst.setMatrixAt(i, this.marker.matrix);
+    }
+    this.burst.instanceMatrix.needsUpdate = true;
+  }
   pose(view, own, dt, now, time) {
     const swing = this.released != null && now - this.released < this.duration;
+    const smooth = this.root.visible && !view.reduced;
+    const remote =
+      own?.root.visible &&
+      own.player?.id !== view.id &&
+      own.player?.id === view.state?.activePlayerId &&
+      !view.state?.putter?.strike &&
+      view.state?.putter;
     this.guide.visible = !!(own?.root.visible && view.enabled && !swing);
-    this.root.visible = !view.overhead && !!own && (swing || this.guide.visible);
+    this.root.visible = !view.overhead && !!own && !!(swing || this.guide.visible || remote);
     if (swing) {
       const t = clamp((now - this.released) / this.duration, 0, 1);
       this.head.position.z = T.MathUtils.lerp(this.back, -this.finish, 1 - Math.pow(1 - t, 5));
@@ -274,17 +448,24 @@ export class Putter {
       this.head.scale.setScalar(0.85 * (1 - T.MathUtils.smoothstep(t, 0.53, 1)));
       return;
     }
-    if (!this.guide.visible) return;
+    if (!this.guide.visible && !remote) return;
+    const power = remote ? remote.pull : view.charge || 0;
+    let angle = remote ? remote.angle : view.angle;
+    if (remote && smooth) {
+      const current = -Math.PI / 2 - this.root.rotation.y;
+      const delta = angle - current;
+      angle = current + Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-32 * dt));
+    }
     const pos = own.root.position,
-      dx = Math.cos(view.angle),
-      dz = Math.sin(view.angle);
-    const yaw = -Math.PI / 2 - view.angle;
+      dx = Math.cos(angle),
+      dz = Math.sin(angle);
+    const yaw = -Math.PI / 2 - angle;
     this.root.position.copy(pos);
     this.root.rotation.y = yaw;
-    const power = view.charge || 0;
     // The mouse controls club position directly. Forward speed controls the
     // impulse independently, so pausing at the back cannot charge a shot.
-    this.pull = view.swingPull ?? T.MathUtils.lerp(this.pull, power, 1 - Math.exp(-22 * dt));
+    this.pull =
+      (remote ? null : view.swingPull) ?? T.MathUtils.lerp(this.pull, power, 1 - Math.exp(-22 * dt));
     const offset = 0.72 + this.pull * (view.orbit.clubTravel ?? 0.84);
     this.head.position.z = offset;
     this.head.position.y =
@@ -292,6 +473,10 @@ export class Putter {
       Math.max(0, surface(view.h, pos.x - dx * offset, pos.z - dz * offset, pos.y, time) - pos.y);
     this.head.rotation.x = 0.21 * this.pull;
     this.head.scale.setScalar(0.85);
+    if (remote) {
+      if (remote.chip) this.head.rotation.x += 0.27;
+      return;
+    }
     const slope =
       (surface(view.h, pos.x, pos.z + 0.035, pos.y, time) -
         surface(view.h, pos.x, pos.z - 0.035, pos.y, time)) /
@@ -303,7 +488,7 @@ export class Putter {
       disc.scale.y = Math.sqrt(1 + slope * slope);
     }
     this.arc.geometry.setDrawRange(0, Math.floor(power * 96) * 6);
-    this.arc.material.color.set(power > 0.88 ? '#ffbf57' : view.chip ? '#9dffff' : '#dafa5d');
+    this.arc.material.color.set(power > 0.88 ? '#ffbf57' : view.chip ? '#9dffff' : clubs[this.finishId].trim);
     this.landing.visible = false;
     if (view.chip && view.h.chip) return this.flight(view, pos, dx, dz, yaw, power, time);
     this.dashes.material.opacity = 0.93;
@@ -347,8 +532,9 @@ export class Putter {
   dispose() {
     // The depth and silhouette passes share the original geometries.
     const resources = new Set();
+    this.burst.dispose();
     this.dashes.dispose();
-    for (const g of [this.root, this.guide])
+    for (const g of [this.root, this.guide, ...Array.from(this.models.values(), (c) => c.model)])
       g.traverse((m) => {
         if (m.isMesh) {
           resources.add(m.geometry);

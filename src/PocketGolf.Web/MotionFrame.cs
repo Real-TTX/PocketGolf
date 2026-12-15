@@ -8,6 +8,9 @@ namespace PocketGolf.Web;
 internal sealed record MotionFrame(string Code, string Phase, int HoleIndex, long Revision,
     float TrackTime, string? ActivePlayerId, BallMotion[] Players)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PutterPose? Putter { get; init; }
+
     public static bool CanReuse(RoomSnapshot? last, RoomSnapshot next)
     {
         // Bound the refresh interval to two seconds at 20 Hz. A new hole,
@@ -18,7 +21,7 @@ internal sealed record MotionFrame(string Code, string Phase, int HoleIndex, lon
         {
             var a = last.Players[i];
             var b = next.Players[i];
-            if (a.Id != b.Id || a.Skin != b.Skin || a.Scores.Count != b.Scores.Count) return false;
+            if (a.Id != b.Id || a.Skin != b.Skin || a.Club != b.Club || a.Scores.Count != b.Scores.Count) return false;
         }
         return true;
     }
@@ -32,7 +35,8 @@ internal sealed record MotionFrame(string Code, string Phase, int HoleIndex, lon
             balls[i] = new(p.Id, p.X, p.Z, p.Vx, p.Vz, p.Strokes, p.Total, p.Y, p.Vy, p.Holed,
                 p.Capped, p.Phased, p.Airborne, p.CanJump, p.Impact);
         }
-        return new(state.Code, state.Phase, state.HoleIndex, state.Revision, state.TrackTime, state.ActivePlayerId, balls);
+        return new(state.Code, state.Phase, state.HoleIndex, state.Revision, state.TrackTime, state.ActivePlayerId, balls)
+            { Putter = state.Putter };
     }
 }
 

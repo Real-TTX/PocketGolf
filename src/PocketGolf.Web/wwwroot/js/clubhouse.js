@@ -2,7 +2,18 @@ import { sample } from './track.js';
 import { CourseView, skins } from './course.js';
 import { looks } from './world.js';
 
-const showcase = { harbor: 9, alpine: 7, lunar: 9, comic: 9, oasis: 9, castle: 5, spooky: 9, kitchen: 9 };
+const showcase = {
+  harbor: 9,
+  alpine: 7,
+  lunar: 9,
+  comic: 9,
+  oasis: 9,
+  castle: 5,
+  spooky: 9,
+  kitchen: 9,
+  arcade: 9,
+  expedition: 9,
+};
 const cream = '#fff9e7',
   lime = '#def96c',
   dark = '#102e32';
@@ -25,8 +36,10 @@ export function clubhouse(read, act) {
   try {
     scene = new CourseView(landscape, true);
   } catch {
-    stage.remove();
-    return;
+    // Keep the same rendered menu even on devices using the 2D playing view.
+    landscape.hidden = true;
+    stage.style.backgroundSize = 'cover';
+    stage.style.backgroundPosition = 'center';
   }
   document.body.classList.add('rendered-club');
   const ctx = hud.getContext('2d'),
@@ -236,10 +249,13 @@ export function clubhouse(read, act) {
   function picker(m, x, y, width, h) {
     const gap = Math.min(8, width * 0.014),
       arrow = Math.min(37, width * 0.08);
-    const tile = Math.min(h * 1.35, (width - 2 * arrow - gap * (m.count + 1)) / m.count);
+    const visible = Math.min(m.count, Math.max(3, Math.floor((width - 2 * arrow - gap) / (36 + gap))));
+    const first = Math.max(0, Math.min(m.count - visible, m.index - Math.floor(visible / 2)));
+    const tile = Math.min(h * 1.35, (width - 2 * arrow - gap * (visible + 1)) / visible);
     button('prev', '‹', x, y, arrow, h);
     const start = x + arrow + gap;
-    for (const [i, c] of m.courses.entries()) {
+    for (let i = first; i < first + visible; i++) {
+      const c = m.courses[i];
       if (!thumbs.has(c.id)) {
         const image = new Image();
         image.onload = invalidate;
@@ -247,7 +263,7 @@ export function clubhouse(read, act) {
         thumbs.set(c.id, image);
       }
       const image = thumbs.get(c.id);
-      const left = start + i * (tile + gap),
+      const left = start + (i - first) * (tile + gap),
         selected = m.index === i;
       const over = target('course-' + i, c.name, left, y, tile, h, false, selected);
       const top = y - (selected ? 4 : over ? 2 : 0);
@@ -269,6 +285,10 @@ export function clubhouse(read, act) {
         ctx.fillStyle = '#07212633';
         ctx.fillRect(left, top, tile, h);
       }
+      if (c.id === 'arcade' || c.id === 'expedition') {
+        panel(left, top + h - 20, tile, 20, '#071d28c9', 2);
+        text(c.id === 'arcade' ? 'MINI' : 'XXL', left + tile / 2, top + h - 10, 11, lime, 'center');
+      }
       ctx.restore();
       panel(
         left,
@@ -282,7 +302,7 @@ export function clubhouse(read, act) {
       );
       if (selected) panel(left + tile * 0.26, top + h + 6, tile * 0.48, 3, lime, 2);
     }
-    button('next', '›', start + m.count * (tile + gap), y, arrow, h);
+    button('next', '›', start + visible * (tile + gap), y, arrow, h);
   }
 
   function copyRoom(m, x, y, width, h, compact) {
@@ -301,23 +321,24 @@ export function clubhouse(read, act) {
     last = time;
     const m = menu,
       c = m.course,
-      h = c.holes[showcase[c.theme] - 1] || c.holes[0];
+      h = c.holes[showcase[c.id] - 1] || c.holes[0];
     const w = stage.clientWidth,
       v = stage.clientHeight,
       d = Math.min(devicePixelRatio || 1, 2);
     if (!w || !v) return;
     if (active !== c.id) {
-      if (active && !scene.reduced) {
+      if (active && scene && !scene.reduced) {
         blend.width = landscape.width;
         blend.height = landscape.height;
         blend.getContext('2d').drawImage(landscape, 0, 0);
         switchedAt = time;
       }
-      scene.setCourse(c.theme, h);
+      if (scene) scene.setCourse(c.theme, h);
+      else stage.style.backgroundImage = 'url("img/' + c.theme + '.webp")';
       previous = '';
       active = c.id;
     }
-    if (previous !== m.skin) {
+    if (scene && previous !== m.skin) {
       const elevation = h.shortcut?.kind === 'bow' ? h.shortcut.y : sample(h.track, h.tee.z).y;
       scene.frame(
         { players: [{ id: 'preview', x: h.tee.x, y: elevation, z: h.tee.z, skin: m.skin, vx: 0, vz: 0 }] },
@@ -327,8 +348,10 @@ export function clubhouse(read, act) {
       );
       previous = m.skin;
     }
-    scene.tour = true;
-    scene.draw(w, v);
+    if (scene) {
+      scene.tour = true;
+      scene.draw(w, v);
+    }
     if (hud.width !== Math.round(w * d) || hud.height !== Math.round(v * d)) {
       hud.width = Math.round(w * d);
       hud.height = Math.round(v * d);
@@ -380,11 +403,11 @@ export function clubhouse(read, act) {
     const topH = compact ? 33 : 39;
     const helpW = mobile ? 35 : topH;
     button('help', '?', w - p - helpW, header, helpW, topH);
-    const skinW = mobile ? Math.max(43, Math.min(93, w * 0.21)) : 112;
+    const skinW = mobile ? Math.max(43, Math.min(112, w * 0.27)) : 141;
     const left = w - p - helpW - skinW - 9;
-    const hover = target('skins', 'Kugeln', left, header, skinW, topH);
+    const hover = target('skins', 'Ausrüstung', left, header, skinW, topH);
     panel(left, header, skinW, topH, hover ? '#31534c' : '#102e32ee', 11, hover ? lime : '#ffffff46');
-    const bx = left + (skinW < 74 ? skinW / 2 : skinW * 0.22),
+    const bx = left + (skinW < 74 ? skinW / 2 : Math.max(15, skinW * 0.17)),
       by = header + topH / 2;
     const ball = skins[m.skin] || skins.classic;
     const sphere = ctx.createRadialGradient(bx - 3, by - 4, 2, bx, by, 11);
@@ -393,18 +416,23 @@ export function clubhouse(read, act) {
     sphere.addColorStop(1, '#789496');
     disc(bx, by, 10, sphere);
     if (ball.mark) text(ball.mark, bx, by, 10, dark, 'center');
-    if (skinW >= 74) text('Kugeln', left + skinW * 0.641, by, skinW < 93 ? 11 : 14, cream, 'center');
-    const wrapTop = mobile || left - 117 < p + Math.min(300, w * 0.4);
+    if (skinW >= 74)
+      text('Ausrüstung', left + skinW * 0.641, by, mobile ? 11 : 14, cream, 'center', false, skinW * 0.62);
+    const editor = m.editor && m.page === 'home';
+    const offset = editor ? 126 : 0;
+    const wrapTop = mobile || left - 117 - offset < p + Math.min(300, w * 0.4);
     const backY = wrapTop ? header + topH + 10 : header;
-    const backX = wrapTop ? (mobile ? p : w - p - 105) : left - 117;
+    const backX = wrapTop ? (mobile ? p : w - p - 105 - offset) : left - 117 - offset;
     button('portal', '‹ MatGame', backX, backY, 105, topH, false, '‹  MatGame');
+    if (editor) button('editor', 'Bahneditor', backX + 114, backY, 117, topH);
     if (m.admin) {
-      const room = backX > p + 385;
+      const room = backX > p + 385 || (wrapTop && !mobile);
+      const stack = mobile && w < p * 2 + offset + 231;
       button(
         'admin',
         'Verwaltung',
-        mobile ? p + 112 : room || wrapTop ? backX - 127 : backX,
-        room || wrapTop ? backY : backY + topH + 8,
+        mobile ? (stack ? p : p + 112 + offset) : room ? backX - 127 : backX,
+        (mobile ? !stack : room) ? backY : backY + topH + 8,
         119,
         topH,
       );
@@ -426,7 +454,20 @@ export function clubhouse(read, act) {
       const modeY = actionY - row - gap - 2;
       const pickerY = modeY - row - gap - (compact ? 2 : 11);
       const titleY = pickerY - nameSize * 0.49 - (compact ? 9 : 21);
-      title(titleY, looks[c.theme].label.toUpperCase() + '     /     ' + c.holes.length + ' BAHNEN');
+      const lengths = c.holes.map((hole) => hole.length);
+      const badge =
+        c.id === 'arcade' ? 'MINI' : c.id === 'expedition' ? 'XXL' : looks[c.theme].label.toUpperCase();
+      title(
+        titleY,
+        badge +
+          '   /   ' +
+          c.holes.length +
+          ' BAHNEN   /   ' +
+          Math.min(...lengths) +
+          '–' +
+          Math.max(...lengths) +
+          ' M',
+      );
       picker(m, p, pickerY, width, row);
       const botsW = Math.round(width * (width < 380 ? 0.425 : 0.375));
       const mw = width - botsW - gap;
@@ -520,6 +561,7 @@ export function clubhouse(read, act) {
     if (layout) {
       for (const [id, b] of buttons) b.hidden = !used.has(id);
       layout = false;
+      document.getElementById('launch')?.remove();
     }
   }
   refresh();

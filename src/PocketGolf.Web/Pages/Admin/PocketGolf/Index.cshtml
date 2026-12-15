@@ -44,6 +44,10 @@
             <div class="mat-card__body mat-form">
                 <md-field name="MaxPlayers" kind="number" label="Plätze pro Raum" value="@Model.MaxPlayers" min="1" max="8" required hint="Jede Person und jeder Bot belegt einen Platz." />
                 <md-field name="MaxBots" kind="number" label="Höchstens so viele Bots" value="@Model.MaxBots" min="0" max="7" required hint="Mit 0 sind nur menschliche Mitspieler zugelassen." />
+                <label class="mat-check">
+                    <input type="checkbox" asp-for="AllowEditor" />
+                    <span class="mat-check__text">Eigene Kurse im Bahneditor und in Multiplayer-Lobbys erlauben</span>
+                </label>
                 <fieldset class="mat-field">
                     <legend class="mat-label">Spielwelten in der Kursauswahl</legend>
                     @foreach (var course in Courses.All)

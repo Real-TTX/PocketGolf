@@ -45,7 +45,7 @@ public sealed class PocketGolfModule : IGameModule
             return Results.Ok(new
             {
                 courses = Courses.All.Where(c => settings.EnabledCourses.Contains(c.Id)),
-                settings.MaxPlayers, settings.MaxBots, skins = GameRoom.Skins
+                settings.MaxPlayers, settings.MaxBots, settings.AllowEditor, skins = GameRoom.Skins, clubs = GameRoom.Clubs
             });
         }).AllowAnonymous();
         game.MapHub<GolfHub>("/hub").RequireAuthorization(GameAccounts.AnyScheme)

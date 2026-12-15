@@ -46,8 +46,10 @@ Ein Raum fasst bis zu acht Menschen und Bots. Für eine Solorunde einen der beid
 | Zinnenburg | Unter dem Fallgatter zählt das Timing. Im Zwinger führen die Wege wieder auf einer schmalen Brücke zusammen. |
 | Spukmoor | Das feuchte Grün rollt schnell, Moos bremst. Auf den Stegen schwingen Hindernisse durch die Schlaglinie. |
 | Krümelküche | Springe vom Pfannenwender, bremse im Honig und erwische die richtige Stellung des Schwenklöffels. |
+| Neonviertel | Kurze Bahnen mit 12 bis 32 Metern, farbigen Portalpaaren und Lichtwänden, die bei hohem Tempo durchlässig werden. |
+| Orbit-Express | 56 bis 128 Meter lange Bahnen mit großen Höhenunterschieden, niedriger Schwerkraft und einem Beschleunigerring im Finale. |
 
-Alle 72 Bahnen haben eine eigene Linienführung und Schlagaufgabe. Zu Beginn jeder Bahn erscheint der Spieltipp. Während der Runde lässt er sich über die Hilfe erneut lesen.
+Alle 90 Bahnen haben eine eigene Linienführung und Schlagaufgabe. Zu Beginn jeder Bahn erscheint der Spieltipp. Während der Runde lässt er sich über die Hilfe erneut lesen.
 
 | Welt | Bahn 1 | Bahn 2 | Bahn 3 | Bahn 4 | Bahn 6 | Bahn 8 |
 |---|---|---|---|---|---|---|
@@ -59,8 +61,10 @@ Alle 72 Bahnen haben eine eigene Linienführung und Schlagaufgabe. Zu Beginn jed
 | Zinnenburg | Einweg-Drehkreuz | Schachhof | Schildbande | Mühlkanal | Gegengewicht | Stoßramme |
 | Spukmoor | Wandernde Irrlichter | Moorgrund | Fluchkurve | Pulsierender Bannkreis | Rippengang | Spiegelnder Zeitpuls |
 | Krümelküche | Pfannenwender | Honigbremse | Gabelzinken | Butterabfahrt | Schwenklöffel | Kuchenkarussell |
+| Neonviertel | Reklameportal | Lichtwand | Münzschlitz | Tanzmatte | Sprung aufs Dach | Spiegelpuls |
+| Orbit-Express | Schleuse | Doppelter Düsensprung | Plasmaspur | Asteroidengürtel | Hochfläche | Reaktortunnel |
 
-Die Bahnen 5, 7 und 9 spielen mit diesen Abkürzungen und Hindernissen.
+Auf den Bahnen 5, 7 und 9 warten diese Abkürzungen und Hindernisse.
 
 | Welt | Bahn 5 | Bahn 7 | Finale auf Bahn 9 |
 |---|---|---|---|
@@ -72,8 +76,16 @@ Die Bahnen 5, 7 und 9 spielen mit diesen Abkürzungen und Hindernissen.
 | Zinnenburg | Über die abgesenkte Zugbrücke rollen | Durch drei versetzte Mauerscharten zielen | Zwei Fallgatter mit verschiedenem Takt passieren |
 | Spukmoor | Mit dem Runentor durch Grabsteine rollen | Am schwingenden Gruftpendel vorbeiputten | Mit dem Spiegelportal die Moorschleife abkürzen |
 | Krümelküche | Durchs Abflussrohr rollen | Zwischen zwei gegenläufigen Quirlen hindurchspielen | Vom Toaster über den Mixer springen |
+| Neonviertel | Zwischen zwei Portalpaaren wählen | Zwei Lichtwände mit Schwung durchbrechen | Den Pfeil im Spielautomaten abpassen |
+| Orbit-Express | Zwei Wurmlöcher verbinden | Über das Tal zur Andockspur schießen | Durch den Ring quer über die Schlucht fliegen |
 
-Unter **Meine Kugel** stehen Clubweiß, Komet, Feuerball, Neon, Sternchen und Achter zur Auswahl. Die Wahl bleibt im Browser gespeichert und ist für die Mitspieler sichtbar.
+Unter **Ausrüstung** kannst du zwölf Kugeln mit sieben Schlägern kombinieren. Die Vorschau zeigt beide zusammen. Deine Auswahl bleibt im Browser gespeichert. Beim Zuschauen im Duell und im Modus **Nacheinander** folgt die Kamera der aktiven Kugel. Du siehst, wie der Spieler seinen Schläger ausrichtet, ausholt und schlägt.
+
+## Eigene Bahnen
+
+Im **Bahneditor** gibt es drei Speicherplätze im aktuellen Browser. Jeder Kurs hat eine bis neun Bahnen. Wähle eine Spielwelt und passe Länge, Breite, Brücke oder Tunnel an. Verschiebe die fünf Punkte für Kurven und ändere die Höhe des ausgewählten Punktes. Wähle ein Bauteil und tippe auf die Bahn. Ein Portal braucht einen Ein- und einen Ausgang. Rot markierte Teile stehen zu dicht zusammen.
+
+**Bahn testen** öffnet die aktuelle Bahn als private Probe. Über das Pausenmenü gelangst du zurück. **Lobby erstellen** startet eine Lobby mit dem gesamten Kurs, dem gewählten Modus und den Bots. Der Server prüft den Entwurf und überträgt die Bahnen an alle Teilnehmer. Sie brauchen nur den Raumcode oder den Link. Eigene Kurse zählen nicht für die Profilstatistik. Die Administration kann den Bahneditor unter `/Admin/PocketGolf` deaktivieren.
 
 ## Administration
 

@@ -1789,6 +1789,39 @@ body:has(#result:not([hidden])) .topbar,
 .guestform .linkbtn {
   text-align: center;
 }
+#launch {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-content: center;
+  gap: 30px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 35%, #23685c, #102e32 72%);
+  color: #fff9e7;
+}
+#launch div {
+  position: relative;
+  font: italic 800 clamp(44px, 12vw, 92px)/1 var(--display);
+  text-shadow: 0 5px 0 #09292c;
+  transform: rotate(-3deg);
+}
+#launch span, #launch a { color: var(--lime); }
+#launch i {
+  position: absolute;
+  left: 0;
+  bottom: -16px;
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: #fff9e7;
+  box-shadow: 0 2px 3px #0005;
+  animation: rolling 1.15s ease-in-out alternate infinite;
+}
+@keyframes rolling { to { left: calc(100% - 8px); } }
+@media (prefers-reduced-motion: reduce) { #launch i { animation: none; left: 50%; } }
+#launch a { position: absolute; bottom: 12%; justify-self: center; animation: retry 10s steps(1) both; }
+@keyframes retry { from { visibility: hidden; } to { visibility: visible; } }
 #clubStage {
   position: fixed;
   inset: 0;
@@ -1797,7 +1830,7 @@ body:has(#result:not([hidden])) .topbar,
   background: #365b59;
 }
 #clubStage[hidden],
-.at-club :is(.topbar, #home, #lobby) {
+.rendered-club :is(.topbar, #home, #lobby) {
   display: none !important;
 }
 #clubStage canvas,

@@ -4,10 +4,11 @@ namespace PocketGolf.Web.Game;
 public sealed record TrickPiece(string Kind, string Skin, float Z, float X, float Radius,
     float Strength = 0, float Angle = 0, float Travel = 0, float Rate = 0, float Phase = 0);
 
-internal static class TrickHoles
+internal static partial class TrickHoles
 {
     private sealed record Card(string Name, string Tip, Section[] Lane, TrickPiece[] Pieces,
-        string Span = "ridge", int SpanAt = 2, Ramp? Ramp = null);
+        string Span = "ridge", int SpanAt = 2, Ramp? Ramp = null, int? Par = null,
+        Mechanism? Mover = null, Finale? Finale = null);
 
     private static Section S(float z, float x, float half, float y = 0) => new(z, x, half, y);
     private static TrickPiece Peg(string skin, float z, float x, float radius, float travel = 0, float rate = 0, float phase = 0) =>
@@ -175,18 +176,22 @@ internal static class TrickHoles
     };
 
     internal static Hole[] Build(string world, float drag, float gravity, Lie lie) =>
-        Cards[world].Select((card, i) =>
+        Build(Cards[world], drag, gravity, lie);
+
+    private static Hole[] Build(Card[] cards, float drag, float gravity, Lie lie, string? style = null) =>
+        cards.Select((card, i) =>
         {
             var lane = card.Lane;
             var length = lane[0].Z - lane[^1].Z;
             var track = new Layout(lane, new(card.Span, card.SpanAt, card.SpanAt + 1),
-                new("none", 0, 0, 0, 0),
+                card.Mover ?? new("none", 0, 0, 0, 0),
                 lie, drag, gravity, card.Tip);
             var pieces = card.Pieces.Select(p => p with { X = Track.At(track, p.Z).X + p.X }).ToArray();
-            return new Hole(card.Name, i < 2 ? 3 : 4, 2 * lane.Max(s => Math.Abs(s.X) + s.Half) + 2, length,
+            return new Hole(card.Name, card.Par ?? (i < 2 ? 3 : 4), 2 * lane.Max(s => Math.Abs(s.X) + s.Half) + 2, length,
                 new(lane[0].X, lane[0].Z - 2.8f), new(lane[^1].X, lane[^1].Z + 2), .62f, [])
             {
-                Track = track, Tricks = pieces, Ramps = card.Ramp is { } ramp ? [ramp] : []
+                Track = track, Tricks = pieces, Ramps = card.Ramp is { } ramp ? [ramp] : [],
+                Style = style, Finale = card.Finale
             };
         }).ToArray();
 }

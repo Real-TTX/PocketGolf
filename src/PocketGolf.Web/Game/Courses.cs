@@ -7,6 +7,7 @@ public sealed record ChipProfile(float Speed, float Lift);
 public sealed record Hole(string Name, int Par, float Width, float Length, GroundPoint Tee,
     GroundPoint Cup, float CupRadius, IReadOnlyList<Obstacle> Obstacles)
 {
+    public string? Style { get; init; }
     public IReadOnlyList<TrickPiece> Tricks { get; init; } = [];
     public Shortcut? Shortcut { get; init; }
     public Finale? Finale { get; init; }
@@ -30,7 +31,9 @@ public static class Courses
         World("alpine", "Alpengrün", 4.4f, 12, "ice", 1.2f),
         World("castle", "Zinnenburg", 4.1f, 12, "moss", 8),
         World("spooky", "Spukmoor", 3.6f, 12, "moss", 8),
-        World("kitchen", "Krümelküche", 4.5f, 12, "boost", 1.8f)
+        World("kitchen", "Krümelküche", 4.5f, 12, "boost", 1.8f),
+        TrickHoles.Arcade(),
+        TrickHoles.Expedition()
     ]);
 
     public static Course Get(string id) =>

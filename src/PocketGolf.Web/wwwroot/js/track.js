@@ -210,7 +210,7 @@ export function ribbon(g, h, p, kit) {
   for (const s of [sections[0], sections.at(-1)]) {
     quad(g, point(s, -1), point(s, 1), point(s, 1, -s.y - 0.93), point(s, -1, -s.y - 0.93), p.edge);
   }
-  if (h.tricks?.length) return finish();
+  if (h.tricks?.length || !tr.lie.width) return finish();
   const lie = tr.lie,
     colors = { sand: '#efce86', moss: '#447957', boost: '#75d2b5', dust: '#a89aa8', ice: '#a6e6f4' };
   const mark = (x, z) => [x, sample(tr, z).y + 0.024, z];

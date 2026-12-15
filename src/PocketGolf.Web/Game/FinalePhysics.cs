@@ -20,6 +20,21 @@ internal static class FinalePhysics
         var speed = ball.Velocity.Length();
         switch (f.Kind)
         {
+            case "jackpot":
+                // The illuminated pointer sweeps across the green. A perfectly timed shot can sink directly.
+                var aim = Vector2.Transform(downhill, Matrix3x2.CreateRotation(.5f * MathF.Sin(2 * ball.Clock)));
+                ball.Velocity = aim * MathF.Sqrt(2 * hole.Track.Drag * Vector2.Distance(goal, center));
+                ball.Position = center;
+                ball.Mark("rail", 1);
+                break;
+            case "accelerator":
+                // Fire across the entire canyon. Derive the launch vector from gravity and the target deck.
+                const float duration = 2.45f;
+                var landing = new Vector2(f.Exit.X, f.Exit.Z);
+                ball.Velocity = (landing - ball.Position) / duration;
+                BallPhysics.Launch(ball, (Track.Floor(hole, f.Exit.Z) - ball.Height) / duration +
+                    .5f * hole.Track.Gravity * duration);
+                break;
             case "avalanche":
                 ball.Velocity = ball.Velocity * .45f + downhill * 10;
                 break;

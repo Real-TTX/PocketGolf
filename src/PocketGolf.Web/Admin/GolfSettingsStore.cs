@@ -3,7 +3,7 @@ using PocketGolf.Web.Game;
 
 namespace PocketGolf.Web.Admin;
 
-public sealed record GolfSettings(int MaxPlayers, int MaxBots, string[] EnabledCourses, long Revision = 0);
+public sealed record GolfSettings(int MaxPlayers, int MaxBots, string[] EnabledCourses, long Revision = 0, bool AllowEditor = true);
 
 public sealed class GolfSettingsStore
 {

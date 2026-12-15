@@ -7,24 +7,32 @@
     <meta name="matgame-game" content="pocketgolf" />
     <meta
       name="description"
-      content="Spiele 3D-Minigolf auf acht Themenkursen, alleine, mit Freunden oder gegen Bots."
+      content="Spiele 3D-Minigolf mit Freunden oder gegen Bots auf zehn Kursen und deinen eigenen Bahnen."
     />
     <title>PocketGolf · Matgame</title>
     <link rel="icon" href="img/mark.svg" type="image/svg+xml" />
     <link rel="preload" href="fonts/barlow-condensed-800i.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/putt.css" />
+    <link rel="stylesheet" href="css/wardrobe.css" />
+    <link rel="stylesheet" href="css/editor.css" />
     <script defer src="lib/signalr/signalr.min.js"></script>
     <script type="module" src="js/client.js"></script>
   </head>
   <body>
-    <header class="topbar">
+    <div id="launch" role="status">
+      <div>POCKET<span>GOLF</span><i></i></div>
+      <small>Der Platz wird vorbereitet …</small>
+      <a href="">Erneut laden</a>
+    </div>
+    <header class="topbar" hidden>
       <div class="topinner">
         <a class="brand" href="./" aria-label="PocketGolf Clubhaus"
           ><img src="img/mark.svg" alt="" width="31" height="31" />POCKET<span>GOLF</span></a
         >
         <nav aria-label="Spielmenü">
           <button type="button" class="navbtn selected" id="clubNav">Clubhaus</button
-          ><button type="button" class="navbtn" id="skinNav">Meine Kugel</button>
+          ><button type="button" class="navbtn" id="skinNav">Ausrüstung</button>
+          <button type="button" class="navbtn" id="editorNav" hidden>Bahneditor</button>
         </nav>
         <div class="topright">
           <a href="/Admin/PocketGolf" id="adminLink" hidden>Verwaltung</a
@@ -33,15 +41,15 @@
         </div>
       </div>
     </header>
-    <main class="wrap" id="home">
+    <main class="wrap" id="home" hidden>
       <div class="pagetitle">
         <h1>Clubhaus</h1>
         <a href="/" class="backlink">← Matgame</a>
       </div>
       <div class="topgrid">
         <article class="feature" id="feature" aria-label="Ausgewählter Kurs">
-          <img id="heroImg" alt="" src="img/alpine.webp" />
-          <div class="counter"><i></i><span id="courseIndex">KURS 01 / 08</span></div>
+          <img id="heroImg" alt="" />
+          <div class="counter"><i></i><span id="courseIndex">KURSAUSWAHL</span></div>
           <div class="featurefooter">
             <div>
               <div class="heroMeta" id="heroMeta">Low Poly · 9 Bahnen</div>

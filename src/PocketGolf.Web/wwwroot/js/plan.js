@@ -5,6 +5,8 @@ import { ballRadius, dropMs, justScored, sampleSink, startSink } from './cup.js'
 // Readable overhead view for browsers without accelerated WebGL.
 import { looks } from './world.js';
 import { skins } from './course.js';
+import { clubs } from './putter.js';
+import { witnessedStroke } from './spectator.js';
 export class PlanView {
   constructor(canvas) {
     this.canvas = canvas;
@@ -15,12 +17,15 @@ export class PlanView {
   }
   setCourse(theme, h) {
     this.state = null;
+    this.stroke = null;
     this.sinks.clear();
     this.h = h;
     this.cup = cupPlacement(h);
     this.colors = looks[theme] || looks.alpine;
   }
   frame(state, id, angle, enabled) {
+    const previous = witnessedStroke(this.state, state, id);
+    if (previous) this.stroke = { previous, pose: state.putter, at: performance.now() };
     // Only animate a witnessed score. A resumed room can already have holed players.
     for (const ball of state.players) {
       if (!ball.holed || ball.capped) {
@@ -149,6 +154,7 @@ export class PlanView {
       }
     }
     this.drawCup(circle);
+    this.drawClub(ctx);
     for (const b of this.state.players) {
       if (b.holed) continue;
       if (b.phased) circle(b.x, b.z, 0.49, '#b5ffc7');
@@ -158,6 +164,30 @@ export class PlanView {
       if (b.airborne) circle(b.x + 0.12, b.z + 0.18, 0.34, '#102e3266');
       circle(b.x, b.z, size, (skins[b.skin] || skins.classic).color);
     }
+    ctx.restore();
+  }
+  drawClub(ctx) {
+    const active = this.state.activePlayerId;
+    if (!active || active === this.id) return;
+    const swing = this.stroke?.previous.id === active && performance.now() - this.stroke.at < 230;
+    const pose = swing ? this.stroke.pose : this.state.putter;
+    if (!pose || (pose.strike && !swing)) return;
+    const golfer = swing ? this.stroke.previous : this.state.players.find((p) => p.id === active);
+    if (!golfer) return;
+    const colors = clubs[golfer.club] || clubs.classic;
+    const t = swing ? Math.min(1, (performance.now() - this.stroke.at) / 230) : 0;
+    const offset = (0.72 + 0.84 * pose.pull) * (1 - t) ** 4;
+    ctx.save();
+    ctx.translate(golfer.x, golfer.z);
+    ctx.rotate(pose.angle);
+    ctx.translate(-offset + t * (pose.strike || 0), 0);
+    ctx.globalAlpha = 1 - t;
+    ctx.fillStyle = colors.shaft;
+    ctx.fillRect(-0.15, 0, 0.12, 1.65);
+    ctx.fillStyle = colors.base;
+    ctx.fillRect(-0.2, -0.58, 0.36, 1.16);
+    ctx.fillStyle = colors.trim;
+    ctx.fillRect(0.06, -0.58, 0.1, 1.16);
     ctx.restore();
   }
   // Keep the flag on the far edge and the opening clear of aim lines.

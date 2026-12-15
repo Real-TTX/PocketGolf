@@ -6,6 +6,8 @@ const palettes = {
   alpine: ['#fff8df', '#4c9fdb', '#fff0ca', '#d6eeff', '#a2c998', '#c3e4ed'],
   lunar: ['#786796', '#121333', '#fff0fb', '#cfdaff', '#887db1', '#544977'],
   comic: ['#ffe2a3', '#48abe3', '#ffefcc', '#ecf6ff', '#bdbf83', '#f9dcad'],
+  arcade: ['#ff997b', '#422387', '#ffddba', '#e3dcff', '#f998ae', '#fb9c9b'],
+  expedition: ['#3b8499', '#140f31', '#fff4f3', '#d2deff', '#9d83aa', '#395485'],
   oasis: ['#ffda9d', '#cf7e83', '#ffdfae', '#ffe7ca', '#d18e67', '#efb78e'],
   castle: ['#ffd6a9', '#7899bf', '#ffdbb0', '#d3e6fb', '#ac9b8e', '#ebc6ae'],
   spooky: ['#9397bc', '#231e4b', '#b6c8ff', '#b6b8f5', '#9d769d', '#706695'],
@@ -41,6 +43,8 @@ export function daylight(scene, renderer, preview) {
     void main() {
       ray=position;
       gl_Position=projectionMatrix * vec4(mat3(viewMatrix)*position,1.);
+      // Draw the sky at the far plane even above a 128 m course in overview.
+      gl_Position.z = gl_Position.w;
     }`,
       fragmentShader: `varying vec3 ray;
     uniform vec3 zenith,horizon;
@@ -86,8 +90,8 @@ export function daylight(scene, renderer, preview) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   return {
-    set(theme) {
-      const [horizon, zenith, key, ambient, bounce, fog] = palettes[theme] || palettes.alpine;
+    set(theme, hole) {
+      const [horizon, zenith, key, ambient, bounce, fog] = palettes[hole?.style] || palettes[theme] || palettes.alpine;
       uniforms.horizon.value.set(horizon);
       uniforms.zenith.value.set(zenith);
       const night = theme === 'lunar' || theme === 'spooky';
@@ -99,6 +103,14 @@ export function daylight(scene, renderer, preview) {
       sun.color.set(key);
       sun.intensity = night ? 1.92 : 2.33;
       sun.position.set(-22, night ? 17 : theme === 'castle' || theme === 'oasis' ? 18 : 28, 6);
+      // Reuse the same shadow map. Widen its projection only when the tee and
+      // the green extend beyond the normal 52 m shadow footprint.
+      const long = hole?.length > 52;
+      const extent = long ? Math.hypot(hole.length, hole.width) / 2 + 3 : 26;
+      const rise = long ? 42 : 30;
+      if (long) sun.position.multiplyScalar(2);
+      Object.assign(sun.shadow.camera, { left: -extent, right: extent, top: rise, bottom: -rise, far: long ? 130 : 90 });
+      sun.shadow.camera.updateProjectionMatrix();
       scene.background = new T.Color(horizon);
       scene.fog = new T.FogExp2(fog, theme === 'spooky' ? 0.024 : theme === 'lunar' ? 0.009 : 0.014);
     },

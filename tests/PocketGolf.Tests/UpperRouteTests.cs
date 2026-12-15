@@ -122,6 +122,8 @@ public sealed class UpperRouteTests
     [InlineData("oasis")]
     [InlineData("spooky")]
     [InlineData("kitchen")]
+    [InlineData("arcade")]
+    [InlineData("expedition")]
     public void PlayingIntoTheFinalFeatureChangesTheShot(string world)
     {
         var hole = Courses.Get(world).Holes[8];
@@ -160,7 +162,7 @@ public sealed class UpperRouteTests
     [Fact]
     public void AllFinalesHaveDistinctMechanicsAndAllHolesHaveUniqueNames()
     {
-        Assert.Equal(72, Courses.All.SelectMany(c => c.Holes).Select(h => h.Name).Distinct().Count());
-        Assert.Equal(8, Courses.All.Select(c => c.Holes[8].Finale!.Kind).Distinct().Count());
+        Assert.Equal(90, Courses.All.SelectMany(c => c.Holes).Select(h => h.Name).Distinct().Count());
+        Assert.Equal(10, Courses.All.Select(c => c.Holes[8].Finale!.Kind).Distinct().Count());
     }
 }

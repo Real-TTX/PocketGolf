@@ -10,6 +10,8 @@ const finishes = {
   clock: ['#dbab61', '#505363'],
   portal: ['#d498ff', '#5b3e80'],
   toaster: ['#ff7848', '#777f85'],
+  jackpot: ['#ffda45', '#672366'],
+  accelerator: ['#66fff0', '#29305c'],
 };
 
 // Each centerpiece has one timing function fed by the room clock.
@@ -55,6 +57,44 @@ export function finaleActor(root, h) {
     stud.rotation.y = Math.PI / 2 - a;
   }
   switch (f.kind) {
+    case 'jackpot': {
+      // The moving gold pointer is also the firing direction on the server.
+      for (const sign of [-1, 1]) {
+        const x = sign * (radius + .5);
+        box(dark, x, 1.83, 0, .66, 3.66, .72);
+        box('#ee2183', x, 1.86, .37, .44, 3.42, .08);
+        for (let i = 0; i < 7; i++) sphere(light, x, .42 + i * .47, .44, .12, .12, .1);
+      }
+      box(dark, 0, 4, 0, radius * 2 + 1.95, 1.25, .79);
+      for (let i = -1; i <= 1; i++) {
+        const x = i * 1.33;
+        box('#fcf3d9', x, 4, .45, 1.12, 1.06, .17);
+        box('#ca1161', x, 4.31, .55, .66, .18, .07);
+        box('#ca1161', x + .08, 3.96, .55, .2, .8, .07).rotation.z = -.45;
+      }
+      hoop(light, 0, .07, 0, radius * .84, .065).rotation.x = -Math.PI / 2;
+      box(light, 0, .14, -.31, .21, .08, 1.86, pivot);
+      for (const sign of [-1, 1])
+        box(light, sign * .32, .14, -1.02, .19, .08, 1.09, pivot).rotation.y = sign * .74;
+      return (t) => { pivot.rotation.y = -.5 * Math.sin(2 * t); };
+    }
+    case 'accelerator': {
+      pivot.position.y = radius;
+      for (let i = 0; i < 3; i++)
+        hoop(i === 1 ? light : dark, 0, radius, .54 - i * .54, radius, i === 1 ? .29 : .21);
+      for (let i = 0; i < 16; i++) {
+        const a = i * Math.PI / 8;
+        const d = radius + .27;
+        const vane = box(i % 2 ? light : '#ff824b', Math.sin(a) * d, Math.cos(a) * d, 0, .4, .48, 1.57, pivot);
+        vane.rotation.z = -a;
+      }
+      // The exit deck is a physical landing point. Three strips mark the approach.
+      const y = sample(h.track, f.exit.z).y - rig.position.y;
+      for (const side of [-1, 1])
+        for (let j = 0; j < 3; j++)
+          box(light, f.exit.x - f.x + side * 2.3, y + .05, f.exit.z - f.z - j * 2, .24, .085, 1.32);
+      return (t) => { pivot.rotation.z = t * 1.7; };
+    }
     case 'kraken':
       return kraken(pivot, piece);
     case 'avalanche':

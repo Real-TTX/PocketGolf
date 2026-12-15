@@ -20,7 +20,11 @@ const inks = {
   scoop: '#7f999d',
   valve: '#9a5962',
 };
-const ink = (p) => inks[p.kind] || '#95886b';
+function ink(p) {
+  if (p.kind === 'exit' && p.skin === 'exit') return '#b16aff';
+  if (p.kind === 'portal' || p.kind === 'exit') return p.skin === 'amber' ? '#ffae36' : '#2cddff';
+  return inks[p.kind] || '#95886b';
+}
 const solid = (p) => ['peg', 'ram', 'rail'].includes(p.kind);
 function pose(p, time) {
   const pulse = Math.sin(time * p.rate + p.phase);
@@ -354,6 +358,20 @@ function emblem(ctx, p) {
     ctx.arc(0, 0, r, a, b);
     ctx.stroke();
   };
+  if (kind === 'portal' || kind === 'exit') {
+    ctx.strokeStyle = '#ffffff';
+    if (kind === 'exit') {
+      line([[-0.42, -0.02], [0, -0.5], [0.42, -0.02]]);
+      line([[0, -0.46], [0, 0.53]]);
+    } else {
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate(Math.PI * 2 / 3);
+        line([[0, -0.25], [0.31, -0.45], [0.17, -0.59]]);
+        ring(0.65, -1.32, 0.05);
+      }
+    }
+    return;
+  }
   if (['belt', 'kick', 'tide', 'guide', 'scoop', 'valve'].includes(kind)) {
     for (const y of [-0.22, 0.19])
       line([
@@ -425,6 +443,16 @@ function tileTexture(p, theme) {
   c.translate(96, 96);
   c.scale(93, 93);
   c.fillStyle = p.kind === 'rough' && theme === 'kitchen' ? '#d5a448' : ink(p);
+  if (p.kind === 'portal' || p.kind === 'exit') {
+    const color = ink(p);
+    const glow = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    glow.addColorStop(0, p.kind === 'portal' ? '#0d0a28' : color);
+    glow.addColorStop(.58, p.skin === 'amber' ? '#762233' : '#172278');
+    glow.addColorStop(.79, color);
+    glow.addColorStop(.89, '#ffffff');
+    glow.addColorStop(1, color);
+    c.fillStyle = glow;
+  }
   c.beginPath();
   c.arc(0, 0, 1, 0, 2 * Math.PI);
   c.fill();
@@ -519,10 +547,87 @@ function spoonModel(root, h, p) {
   return spoon;
 }
 
+// A pair is identified by colour. The entrance spirals inward, the outlet keeps
+// its real firing direction visible. A split halo floats over each endpoint.
+function portalHalo(root, h, p) {
+  const halo = new T.Group();
+  const surface = sample(h.track, p.z);
+  const slope = (sample(h.track, p.z + .1).y - sample(h.track, p.z - .1).y) * 5;
+  halo.position.set(p.x, surface.y, p.z);
+  halo.rotation.x = -Math.atan(slope);
+  const material = new T.MeshBasicMaterial({ color: ink(p), side: T.DoubleSide });
+  for (let i = 0; i < 2; i++) {
+    const arc = new T.Mesh(new T.RingGeometry(.87, .96, 24, 1, i * Math.PI, 2.45), material);
+    arc.rotation.x = -Math.PI / 2;
+    halo.add(arc);
+  }
+  root.add(halo);
+  return (t) => {
+    const wave = .5 + .5 * Math.sin(t * 3);
+    halo.rotation.y = t * (p.kind === 'portal' ? -1.7 : 1.7);
+    halo.position.y = surface.y + .16 + .26 * wave;
+    halo.scale.setScalar(p.radius * (1 - wave * .14));
+  };
+}
+
+function phaseWall(root, h, p) {
+  const panel = new T.Group();
+  panel.position.set(p.x, sample(h.track, p.z).y, p.z);
+  panel.rotation.y = -p.angle;
+  root.add(panel);
+  // Repeat a single small texture across the entire membrane, including XXL gates.
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d');
+  const glow = c.createLinearGradient(0, 0, 0, 128);
+  for (const [at, color] of [[0, '#fff0f8'], [.1, '#ff1684ce'], [.5, '#ab1d9e59'], [.9, '#fa2693cb'], [1, '#ffb2da']])
+    glow.addColorStop(at, color);
+  c.fillStyle = glow;
+  c.fillRect(0, 0, 128, 128);
+  c.strokeStyle = '#fffaff50';
+  c.lineWidth = 2;
+  for (let i = -4; i <= 4; i++) {
+    c.beginPath();
+    c.moveTo(i * 32, 0);
+    c.lineTo(i * 32 + 128, 128);
+    c.stroke();
+  }
+  c.strokeStyle = '#fff5ea';
+  c.lineWidth = 8;
+  for (const x of [36, 64]) {
+    c.beginPath();
+    c.moveTo(x, 35);
+    c.lineTo(x + 24, 64);
+    c.lineTo(x, 93);
+    c.stroke();
+  }
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = T.RepeatWrapping;
+  map.repeat.x = Math.max(1, Math.round(p.radius * 1.2));
+  const veil = new T.Mesh(
+    new T.PlaneGeometry(p.radius * 2, 1.65),
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: T.DoubleSide }),
+  );
+  veil.position.y = .825;
+  panel.add(veil);
+  for (const side of [-1, 1]) {
+    const edge = new T.Mesh(new T.CylinderGeometry(.11, .13, 1.72, 8), new T.MeshStandardMaterial({ color: '#901267' }));
+    edge.position.set(side * p.radius, .86, 0);
+    panel.add(edge);
+    const light = new T.Mesh(new T.OctahedronGeometry(.2), new T.MeshBasicMaterial({ color: '#ffb5f0' }));
+    light.position.set(side * p.radius, 1.83, 0);
+    panel.add(light);
+  }
+  return (time) => { map.offset.x = -time * .45; };
+}
+
 export function trickActors(root, h, theme) {
   const updates = [];
   for (const p of h.tricks || []) {
-    if (solid(p)) {
+    if (p.kind === 'ghost') {
+      updates.push(phaseWall(root, h, p));
+    } else if (solid(p)) {
       const group = new T.Group();
       const animateProp = pegModel(p, group);
       root.add(group);
@@ -537,6 +642,15 @@ export function trickActors(root, h, theme) {
     } else {
       const field = fieldMesh(h, p, theme);
       root.add(field);
+      if (p.kind === 'portal' || p.kind === 'exit') {
+        const animate = portalHalo(root, h, p);
+        field.material.map.rotation = -p.angle;
+        updates.push((time) => {
+          animate(time);
+          if (p.kind === 'portal') field.material.map.rotation = time * 1.4;
+        });
+        continue;
+      }
       const pointer = p.kind === 'scoop' ? spoonModel(root, h, p) : null;
       const update = (t) => {
         const s = pose(p, t);
@@ -560,10 +674,10 @@ export function paintTricks(ctx, pieces, time) {
     ctx.save();
     ctx.translate(s.x, s.z);
     ctx.rotate(s.angle);
-    if (p.kind === 'rail') {
+    if (p.kind === 'rail' || p.kind === 'ghost') {
       ctx.lineWidth = 0.44;
       ctx.lineCap = 'round';
-      ctx.strokeStyle = '#5e5657';
+      ctx.strokeStyle = p.kind === 'ghost' ? '#ff1684' : '#5e5657';
       ctx.beginPath();
       ctx.moveTo(-p.radius, 0);
       ctx.lineTo(p.radius, 0);

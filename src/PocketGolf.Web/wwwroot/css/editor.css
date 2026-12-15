@@ -1,0 +1,339 @@
+#workshop {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  color: #fff9e7;
+  background: radial-gradient(ellipse at 68% 0, #205853, #091f28 80%);
+  display: grid;
+  grid-template-rows: max-content max-content minmax(355px, 1fr) max-content;
+  gap: 12px;
+  padding: clamp(12px, 2.4vmin, 30px);
+  overflow: auto;
+  font:
+    700 14px/1.35 Inter,
+    sans-serif;
+  overscroll-behavior: contain;
+  color-scheme: dark;
+}
+#workshop :where(header, footer, .ws-nav, #wsHoles, #wsPoints, .ws-label) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#workshop :is(header, footer) {
+  gap: 12px;
+}
+#workshop h1 {
+  margin: 0 auto 0 5px;
+  font: italic 800 clamp(26px, 3vw, 48px) / 1 var(--display);
+  text-transform: uppercase;
+  color: var(--lime);
+}
+#workshop :is(input:not([type='range']), button, select) {
+  padding: 8px 13px;
+  min-height: 38px;
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1px solid #ffffff30;
+  background-color: #204546;
+  color: inherit;
+  box-shadow: 0 2px #061e24;
+  font: inherit;
+}
+#workshop input:not([type='range']) {
+  width: clamp(155px, 20vw, 320px);
+  background: #081f27;
+}
+#workshop :is(button, select):hover:not(:disabled) {
+  background-color: #30645b;
+}
+#workshop :disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#workshop button[aria-pressed='true'],
+#workshop #wsPlay {
+  color: #112e30;
+  background: var(--lime);
+  border-color: #f1ffb1;
+}
+#workshop button[aria-pressed='true'] span {
+  color: inherit !important;
+}
+#workshop button[aria-pressed='true']:hover,
+#workshop #wsPlay:hover {
+  background: #edff95;
+}
+#workshop :focus-visible {
+  outline: 2px solid #aaf8f5;
+  outline-offset: 1px;
+}
+#workshop #wsUndo {
+  margin-left: auto;
+}
+#workshop #wsSaved {
+  color: #b4dfbc;
+  font-size: 12px;
+}
+#workshop .ws-nav {
+  overflow-x: auto;
+  min-width: 0;
+  padding: 2px 0 4px;
+  white-space: nowrap;
+}
+#workshop :is(#wsPoints, #wsHoles) button {
+  min-width: 36px;
+  padding: 5px;
+  flex: auto;
+}
+#workshop .ws-body {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 26vw, 360px);
+  gap: 16px;
+}
+#workshop :is(.ws-field, aside) {
+  border-radius: 18px;
+  border: 1px solid #aad7ce35;
+  overflow: hidden;
+  background-color: #0a2b31;
+}
+#workshop .ws-field {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background-image:
+    linear-gradient(#85e6cd0e 1px, transparent 1px), linear-gradient(90deg, #85e6cd0e 1px, transparent 1px),
+    radial-gradient(ellipse, #19534c, #0d3036);
+  background-size:
+    24px 24px,
+    24px 24px,
+    100% 100%;
+}
+#workshop .ws-label {
+  justify-content: space-between;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-size: 12px;
+  color: #dcf7be;
+}
+#workshop .ws-field .ws-label {
+  padding: 16px 18px 0;
+}
+#workshop canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+  outline: none !important;
+}
+#workshop #wsHint {
+  margin: 0;
+  padding: 10px 14px 14px;
+  text-align: center;
+  color: #c5e0d8;
+  font-size: 13px;
+}
+#workshop #wsHint.problem {
+  color: #ffb598;
+}
+#workshop aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: auto;
+  gap: 12px;
+  padding: 18px;
+}
+#workshop label {
+  display: block;
+  font-size: 12px;
+  color: #eaf1de;
+}
+#workshop .ws-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+#workshop .ws-pair label {
+  min-width: 0;
+}
+#workshop aside select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 5px;
+}
+#workshop input[type='range'] {
+  display: block;
+  width: 100%;
+  margin: 5px 0 0;
+  accent-color: var(--lime);
+  cursor: pointer;
+}
+#workshop output {
+  float: right;
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+}
+#workshop #wsTools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+#workshop #wsTools button {
+  padding: 6px 1px;
+  font-size: clamp(10px, 1vw, 12px);
+}
+#workshop #wsTools span {
+  display: block;
+  font:
+    800 21px/1.2 system-ui,
+    sans-serif;
+}
+#workshop #wsDelete {
+  font-size: 12px;
+}
+#workshop #wsTest {
+  margin-left: auto;
+}
+#workshop :is(#wsPlay, #wsTest) {
+  font: italic 800 24px/1 var(--display);
+  text-transform: uppercase;
+  padding: 12px 24px;
+}
+@media (max-width: 860px) {
+  #workshop {
+    font-size: 12px;
+    gap: 8px;
+  }
+  #workshop :is(header, footer) {
+    gap: 6px;
+  }
+  #workshop :is(button, select) {
+    padding: 6px 8px;
+  }
+  #workshop .ws-body {
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) 250px;
+  }
+  #workshop aside {
+    padding: 12px;
+    gap: 9px;
+  }
+  #workshop :is(#wsPlay, #wsTest) {
+    font-size: 20px;
+    padding: 10px 16px;
+  }
+  #workshop #wsSaved {
+    display: none;
+  }
+}
+@media (min-width: 661px) and (max-height: 510px) {
+  #workshop {
+    grid-template-rows: max-content max-content minmax(175px, 1fr) max-content;
+    gap: 4px;
+    padding-block: 5px;
+  }
+  #workshop :is(button, select),
+  #workshop input:not([type='range']) {
+    min-height: 30px;
+    padding: 4px 8px;
+  }
+  #workshop :is(#wsPlay, #wsTest) {
+    font-size: 19px;
+    padding: 7px 12px;
+  }
+  #workshop .ws-field .ws-label {
+    padding-top: 6px;
+  }
+  #workshop #wsHint {
+    font-size: 11px;
+    padding-block: 5px;
+  }
+}
+@media (max-width: 660px) {
+  #workshop {
+    grid-template-rows: max-content max-content max-content max-content;
+    padding: 10px;
+    grid-template-columns: 100%;
+  }
+  #workshop header {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #workshop h1 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  #workshop #wsBack {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #workshop input:not([type='range']) {
+    width: 100%;
+    min-width: 0;
+  }
+  #workshop .ws-nav {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    white-space: nowrap;
+    gap: 4px;
+  }
+  #workshop .ws-nav button {
+    padding: 5px;
+    font-size: 11px;
+  }
+  #workshop #wsUndo {
+    margin: 0;
+  }
+  #workshop #wsHoles {
+    grid-column: span 4;
+    overflow: auto;
+    gap: 4px;
+  }
+  #workshop #wsHoles button {
+    flex: 0 0 34px;
+    min-height: 32px;
+    min-width: 0;
+    font-size: 13px;
+  }
+  #workshop .ws-body {
+    grid-template-columns: 100%;
+    grid-template-rows: minmax(285px, 44dvh) auto;
+  }
+  #workshop aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  #workshop aside > :not(label) {
+    grid-column: span 2;
+  }
+  #workshop #wsTools button {
+    font-size: 12px;
+  }
+  #workshop #wsTools span {
+    display: inline;
+    margin-right: 5px;
+    font-size: 16px;
+  }
+  #workshop #wsHint {
+    font-size: 11px;
+  }
+  #workshop footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: sticky;
+    bottom: -10px;
+    background: #0a232a;
+    padding: 8px 0;
+  }
+  #workshop #wsTest {
+    margin: 0;
+  }
+  #workshop :is(#wsTest, #wsPlay) {
+    padding: 9px 4px;
+    font-size: min(5.3vw, 20px);
+  }
+}

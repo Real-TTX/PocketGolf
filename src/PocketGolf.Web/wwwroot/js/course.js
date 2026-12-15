@@ -1,7 +1,9 @@
 import * as T from '../lib/three/three.module.js';
+import { skins, paint, flecks, animateFlecks } from './finishes.js';
 import { animatedWorld, courseMesh } from './world.js';
 import { daylight } from './daylight.js';
 import { Putter, surface } from './putter.js';
+import { spectatorTarget, witnessedStroke } from './spectator.js';
 import { Feedback, contacts, renderLag } from './feedback.js';
 import { Orbit } from './orbit.js';
 import { CameraFades } from './sightline.js';
@@ -10,19 +12,12 @@ import { NextHole } from './preload.js';
 import { sample } from './track.js';
 import { ballRadius, dropMs, justScored, sinkEndMs, startSink, sampleSink } from './cup.js';
 
-export const skins = {
-  classic: { label: 'Clubweiß', color: '#fffbdf', mark: '', effect: '' },
-  comet: { label: 'Komet', color: '#ff9d67', mark: '☄', effect: 'glow' },
-  ember: { label: 'Feuerball', color: '#ff783a', mark: '', effect: 'fire' },
-  neon: { label: 'Neon', color: '#bafb57', mark: '', effect: 'glow' },
-  star: { label: 'Sternchen', color: '#fad663', mark: '★', effect: '' },
-  eightball: { label: 'Achter', color: '#373c48', mark: '8', effect: '' },
-};
+export { skins };
 const ballGeometry = new T.SphereGeometry(ballRadius, 48, 32);
 const diskGeometry = new T.CircleGeometry(1, 28);
 const mats = new Map(),
   haloMats = new Map();
-let fireMaterial;
+let fireMaterial, dimples;
 function flames() {
   if (!fireMaterial) {
     const c = document.createElement('canvas');
@@ -76,7 +71,8 @@ function ballMaterial(id) {
       ctx.fillText('P', x, 112);
     }
   }
-  if (s.mark)
+  paint(ctx, id);
+  if (s.mark && !['cosmic', 'koi', 'pulse'].includes(id))
     for (const x of [128, 384]) {
       ctx.fillStyle = id === 'eightball' ? '#f8f3e7' : '#ffffffae';
       ctx.beginPath();
@@ -88,11 +84,28 @@ function ballMaterial(id) {
       ctx.fillStyle = '#292d39';
       ctx.fillText(s.mark, x, 126);
     }
+  // Surface relief and painted dimple shading are identical across the whole collection.
+  dimples ??= buildDimples();
+  ctx.drawImage(dimples.shading, 0, 0);
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
+  const material = new T.MeshStandardMaterial({
+    map,
+    bumpMap: dimples.bumpMap,
+    bumpScale: 0.06,
+    roughness: 0.32,
+    emissive: s.effect ? s.color : '#000000',
+    emissiveIntensity: s.trail ? 0.075 : s.effect ? 0.22 : 0,
+  });
+  mats.set(id, material);
+  return material;
+}
+function buildDimples() {
   const depth = document.createElement('canvas');
-  depth.width = 512;
-  depth.height = 256;
+  const shading = document.createElement('canvas');
+  depth.width = shading.width = 512;
+  depth.height = shading.height = 256;
+  const ctx = shading.getContext('2d');
   const dc = depth.getContext('2d');
   dc.fillStyle = '#fff';
   dc.fillRect(0, 0, 512, 256);
@@ -115,16 +128,7 @@ function ballMaterial(id) {
       dc.fill();
     }
   }
-  const material = new T.MeshStandardMaterial({
-    map,
-    bumpMap: new T.CanvasTexture(depth),
-    bumpScale: 0.06,
-    roughness: 0.32,
-    emissive: s.effect ? s.color : '#000000',
-    emissiveIntensity: s.effect ? 0.22 : 0,
-  });
-  mats.set(id, material);
-  return material;
+  return { shading, bumpMap: new T.CanvasTexture(depth) };
 }
 function haloMaterial(id) {
   if (haloMats.has(id)) return haloMats.get(id);
@@ -159,7 +163,7 @@ const shadowMaterial = new T.MeshBasicMaterial({
   transparent: true,
   depthWrite: false,
 });
-function makeBall(id) {
+export function makeBall(id) {
   const root = new T.Group(),
     s = skins[id] || skins.classic;
   // Share the textures, but shade each ball independently as it enters the cup.
@@ -195,7 +199,9 @@ function makeBall(id) {
       }
     }
   }
-  return { root, mesh, sparks, flame, glow, id, shadow, path: [], holedAt: -Infinity };
+  const particles = flecks(s);
+  if (particles) root.add(particles);
+  return { root, mesh, sparks, flame, glow, id, shadow, particles, path: [], holedAt: -Infinity };
 }
 
 // Project a label from the rendered ball so it stays attached during interpolation.
@@ -215,10 +221,15 @@ function nameplate(canvas, player) {
   canvas.after(tag);
   return tag;
 }
-function removeBall(scene, b) {
+export function removeBall(scene, b) {
   scene.remove(b.root);
   b.mesh.material.dispose();
   b.shadow.material.dispose();
+  if (b.particles) {
+    b.particles.geometry.dispose();
+    b.particles.material.dispose();
+    b.particles.dispose();
+  }
   b.tag?.remove();
 }
 
@@ -258,7 +269,7 @@ export class CourseView {
     // Start the shaders for the club, aim line and shot effects in the lobby,
     // while the worker is still assembling the course.
     if (!this.h) {
-      this.light.set(theme);
+      this.light.set(theme, hole);
       this.renderer.compile(this.scene, this.camera);
     }
     return this.next.prepare(theme, hole, async ({ terrain, actors }) => {
@@ -304,7 +315,7 @@ export class CourseView {
     this.scene.add(this.terrain);
     this.h = h;
     this.theme = theme;
-    this.light.set(theme);
+    this.light.set(theme, h);
     this.haze = this.scene.fog.density;
     this.overviewAspect = 0;
     this.putter.reset();
@@ -327,8 +338,13 @@ export class CourseView {
   }
   frame(snapshot, id, angle, enabled) {
     const hits = this.preview ? [] : contacts(this.state, snapshot);
+    const stroke = !this.preview && witnessedStroke(this.state, snapshot, id);
     this.state = snapshot;
     this.receivedAt = performance.now();
+    if (stroke && !this.overhead) {
+      this.strikeAt = this.receivedAt;
+      this.putter.witness(this.strikeAt, stroke, snapshot.putter);
+    }
     this.id = id;
     this.angle = angle;
     this.enabled = enabled;
@@ -336,14 +352,19 @@ export class CourseView {
     for (const p of snapshot.players) {
       present.add(p.id);
       let b = this.balls.get(p.id);
-      if (!b || b.id !== p.skin) {
-        if (b) {
-          removeBall(this.scene, b);
-          this.feedback.remove(p.id);
-        }
+      if (!b || (b.id !== p.skin && !p.holed)) {
+        const old = b;
         b = makeBall(p.skin);
+        if (old) {
+          // Changing the paint is independent of the ball's interpolation and roll.
+          b.player = old.player;
+          b.path = old.path;
+          b.root.position.copy(old.root.position);
+          b.mesh.quaternion.copy(old.mesh.quaternion);
+          removeBall(this.scene, old);
+          this.feedback.remove(p.id);
+        } else b.root.position.set(p.x, p.y || 0, p.z);
         if (!this.preview) b.tag = nameplate(this.canvas, p);
-        b.root.position.set(p.x, p.y || 0, p.z);
         this.scene.add(b.root);
         this.balls.set(p.id, b);
       }
@@ -352,16 +373,12 @@ export class CourseView {
         const hit = hits.find((h) => h.first === p || h.second === p);
         const speed = Math.hypot(p.vx, p.vz);
         const jump = Math.hypot(p.x - prev.x, p.z - prev.z);
+        const relocated =
+          hit?.kind === 'reset' || hit?.kind === 'portal' || hit?.kind === 'phase' || jump > 4;
         const last = b.path.at(-1);
         // A straight line between network samples would cut the corner of a bank
         // shot and flatten the first bounce. Interpolate through the real contact.
-        if (
-          hit &&
-          hit.kind !== 'reset' &&
-          last &&
-          p.impact.time > last.time &&
-          p.impact.time < snapshot.trackTime
-        ) {
+        if (hit && !relocated && last && p.impact.time > last.time && p.impact.time < snapshot.trackTime) {
           const { time, x, y, z } = p.impact;
           b.path.push({ time, x, y, z });
         }
@@ -375,7 +392,7 @@ export class CourseView {
           }
         } else if (hit?.kind === 'rim') {
           if (!this.reduced) this.feedback.rim(this.actors.cup, hit, hit.strength, hit.delay);
-        } else if (hit?.kind === 'reset' || jump > 4) {
+        } else if (relocated) {
           b.path.length = 0;
           this.feedback.remove(p.id);
           if (!this.reduced) this.feedback.burst(new T.Vector3(p.x, p.y, p.z), 'arrival', hit ? 0.3 : 0.9);
@@ -493,14 +510,10 @@ export class CourseView {
       b.shadow.scale.setScalar(0.52 + Math.min(0.42, 0.12 * clearance));
       if (!this.preview && !this.reduced) {
         const style = skins[b.id] || skins.classic;
-        this.feedback.trail(
-          b.player.id,
-          pos,
-          b.player.holed || Math.hypot(distance, clearance) < cup.radius + 1.1 ? 0 : Math.hypot(vx, vz),
-          style.color,
-          now,
-          !!style.effect,
-        );
+        const speed =
+          b.player.holed || Math.hypot(distance, clearance) < cup.radius + 1.1 ? 0 : Math.hypot(vx, vz);
+        animateFlecks(b.particles, style, now * 0.001, vx, vz, Math.min(1, speed / 4));
+        this.feedback.trail(b.player.id, pos, speed, style.trail || style.color, now, !!style.effect);
       }
       this.spinAxis.set(pos.z - oldZ, 0, oldX - pos.x);
       const travel = this.spinAxis.length();
@@ -522,27 +535,22 @@ export class CourseView {
       });
     }
     const own = this.balls.get(this.id);
+    const subject = spectatorTarget(this, own, now);
     // Lift for the closest player, then lower gently once the green is clear.
     const lift = 1 - T.MathUtils.smoothstep(nearest, 1.15, 3.4);
     this.flagLift = Math.max(lift, this.flagLift - dt * 2.2);
     this.actors.update(
       now / 1000,
       trackTime == null ? now / 1000 : trackTime + Math.min(0.1, (now - this.receivedAt) / 1000),
-      own?.player,
+      subject?.player,
       this.flagLift,
     );
-    const subject =
-      own && (!own.player.holed || now - own.holedAt < 1350)
-        ? own
-        : this.balls.get(this.state?.activePlayerId) ||
-          [...this.balls.values()].find((b) => b.root.visible) ||
-          own;
     this.follow(subject, dt, now);
     this.scene.fog.density =
       this.overhead || (this.preview && !this.tour)
         ? Math.min(this.haze, 0.33 / this.camera.position.distanceTo(this.target))
         : this.haze;
-    if (!this.preview) this.putter.update(this, own, dt, now, trackTime || 0);
+    if (!this.preview) this.putter.update(this, subject, dt, now, trackTime || 0);
     if (this.budget.updateShadows(now, moving)) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
     if (!this.preview) this.placeTags();
@@ -637,24 +645,26 @@ export class CourseView {
       );
       this.target.set(0, 1.25, -this.h.length * 0.11);
       if (this.tour) {
-        const focus = this.h.finale || this.h.shortcut;
-        // The toaster sits beside the playable spring, halfway into the kitchen scenery.
-        const x = focus?.kind === 'toaster' ? focus.x + Math.sign(focus.x) * 3.2 : focus?.x || 0;
+        const focus = this.h.finale || this.h.shortcut || this.h.tricks?.find((p) => p.kind === 'portal');
         const z = focus?.z ?? focus?.nearZ ?? 0;
-        const radius = 21;
+        const section = sample(this.h.track, z);
+        // The toaster sits beside the playable spring, halfway into the kitchen scenery.
+        const x = focus?.kind === 'toaster' ? focus.x + Math.sign(focus.x) * 3.2 : (focus?.x ?? section.x);
+        const radius = T.MathUtils.clamp(this.h.length, 12, 21);
+        const zoom = radius / 21;
+        const ground = this.h.finale || this.h.shortcut ? 0 : section.y;
         const angle = 0.53 + orbit;
         this.camera.position.set(
           x + Math.sin(angle) * radius,
-          portrait ? 10.3 : 9.5,
+          ground + (portrait ? 10.3 : 9.5) * zoom,
           z + Math.cos(angle) * radius,
         );
-        this.target.set(x, portrait ? -0.34 : 1.55, z);
-        const shift = portrait ? 0 : Math.min(6.7, 3.8 * aspect);
+        this.target.set(x, ground + (portrait ? -1.08 : 1.55) * zoom, z);
+        const shift = portrait ? 0 : Math.min(6.7, 3.8 * aspect) * zoom;
         this.target.x -= Math.cos(angle) * shift;
         this.target.z += Math.sin(angle) * shift;
         this.camera.position.x -= Math.cos(angle) * shift;
         this.camera.position.z += Math.sin(angle) * shift;
-        if (portrait) this.target.y = -1.08;
       }
     } else if (this.overhead || !subject) {
       if (this.overviewAspect !== aspect) this.fitOverview(aspect);
@@ -720,7 +730,13 @@ export class CourseView {
       if (target) target.y += 0.32;
       this.fades.update(this.camera.position, target, dt, this.snapCamera || switched || this.reduced);
     }
-    if (Math.abs(this.camera.fov - lens) > 0.015) {
+    // Narrow phones may have to pull back hundreds of metres on the longest layouts.
+    const far =
+      this.overhead || this.preview || !subject
+        ? Math.max(230, this.camera.position.distanceTo(this.target) + extent + 32)
+        : 230;
+    if (Math.abs(this.camera.fov - lens) > 0.015 || Math.abs(this.camera.far - far) > 1) {
+      this.camera.far = far;
       this.camera.fov = T.MathUtils.lerp(this.camera.fov, lens, ease);
       this.camera.updateProjectionMatrix();
     }

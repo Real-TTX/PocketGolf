@@ -84,6 +84,14 @@ export const looks = {
 };
 
 const box = new T.BoxGeometry();
+function palette(theme, h) {
+  const base = looks[theme] || looks.alpine;
+  if (h.style === 'arcade')
+    return { ...base, rail: '#ffcf46', edge: '#602771', grass: '#227d82', land: '#544875', accent: '#ff4781' };
+  if (h.style === 'expedition')
+    return { ...base, rail: '#9af1ed', edge: '#342d57', grass: '#525bb3', land: '#483b59', accent: '#ff9457' };
+  return base;
+}
 const ring = new T.TorusGeometry(1, 0.24, 7, 24);
 const pyramid = new T.ConeGeometry(1, 1, 4);
 const ball = new T.SphereGeometry(1, 16, 10);
@@ -250,11 +258,41 @@ function cheese(g, x, z, s) {
 function scenery(g, theme, h) {
   const w = h.width / 2,
     l = h.length / 2,
-    p = looks[theme] || looks.alpine;
+    p = palette(theme, h);
   g = group(g, 0, -0.93, 0);
   // Each direct child here can fade independently of its neighbours.
   outskirts(g, theme, h, { block, shape, group, rock, peak, tube, taper, sample, pine, deadTree });
   landmarks(g, theme, h, { block, shape, group, rock, round, peak, taper, ball, ring, pyramid });
+  if (h.style === 'arcade') {
+    // Paired pinball cabinets around the short course. All parts go into the terrain batch.
+    for (const side of [-1, 1])
+      for (let i = 0; i < 4; i++) {
+        const machine = group(g, side * (w + 6), 0, l * (.8 - i * .5), 1.1, -side * 1.36);
+        const paint = ['#ff518d', '#72f1ed', '#ffcc45', '#8e79ff'][i];
+        block(machine, '#34234e', 0, 1.66, 0, 2.1, 3.35, 1.35);
+        block(machine, paint, 0, 3.26, .21, 2.25, .52, 1.98);
+        block(machine, '#0f1f42', 0, 2.25, .69, 1.79, 1.24, .07);
+        block(machine, paint, 0, 1.41, .83, 2.15, .29, .98);
+        for (const x of [-.54, 0, .54]) {
+          block(machine, paint, x, 2.19, .74, .36, .34, .05);
+          shape(machine, rock, '#ff8152', x, 1.56, 1, .14, .12, .14);
+        }
+      }
+  } else if (h.style === 'expedition') {
+    // The line of launch pads runs the entire length of the route.
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 ? 1 : -1;
+      const z = l - (i + .5) * h.length / 12;
+      const booster = group(g, side * (w + 6 + (i % 3) * 2), 0, z, .8 + .17 * (i % 4));
+      shape(booster, tube, '#222944', 0, .42, 0, 1.6, .84, 1.6);
+      shape(booster, tube, '#d6d8e6', 0, 2.54, 0, .86, 3.48, .86);
+      shape(booster, taper, '#f08045', 0, 5.32, 0, .88, 2.16, .88);
+      for (const y of [1.32, 2.12, 3.6])
+        shape(booster, tube, y === 3.6 ? '#76fff2' : '#332f51', 0, y, 0, .91, .27, .91);
+      for (const sign of [-1, 1])
+        block(booster, '#f28a57', sign, 1.4, 0, .35, 1.6, .18).rotation.z = sign * .35;
+    }
+  }
   if (theme === 'alpine') {
     for (let i = 0; i < 8; i++) mountain(g, -41 + i * 10, -l - 14 - (i % 3) * 3, 1.4 + (i % 3) * 0.51);
     for (const [x, z, s] of [
@@ -650,7 +688,7 @@ function courseObstacle(g, theme, o) {
 
 export function courseMesh(theme, h, preview = false, staticProps) {
   const g = new Placement(),
-    p = looks[theme] || looks.alpine;
+    p = palette(theme, h);
   const occluders = [];
   ribbon(g, h, p, { block, shape, group, round, occluders });
   for (const obstacle of h.obstacles)
@@ -781,7 +819,10 @@ export function courseMesh(theme, h, preview = false, staticProps) {
   // Draw the course and obstacles first. The depth test can then reject the
   // scenery and ground behind them before shading those pixels a second time.
   occluders.push(...scenery(g, theme, h));
-  if (theme !== 'harbor') block(g, p.land, 0, -1.7, 0, 210, 1.5, 210);
+  if (theme !== 'harbor') {
+    const extent = Math.max(210, h.length * 5);
+    block(g, p.land, 0, -1.7, 0, extent, 1.5, extent);
+  }
   const mesh = batch(g, true, preview ? [] : occluders);
   finishFairway(mesh.material, h);
   const shared = new Set([box, ball, rock, tube, round, taper, peak, ring, pyramid]);
@@ -956,7 +997,7 @@ export function animatedWorld(theme, h) {
   const occluders = root.children.flatMap((rig) => rig.children);
   const propsStart = root.children.length;
   const animateTricks = trickActors(root, h, theme);
-  const moveHazard = movingKit(root, h, looks[theme], theme);
+  const moveHazard = movingKit(root, h, palette(theme, h), theme);
   occluders.push(...root.children.slice(propsStart));
   for (const joint of occluders) batchJoint(joint);
   const cup = cupPlacement(h);
@@ -968,7 +1009,7 @@ export function animatedWorld(theme, h) {
   shape(model, tube, '#faedcd', 0, 1.375, 0, 0.045, 4.25, 0.045);
   for (let i = 0; i < 3; i++) shape(model, tube, '#c65f4c', 0, 0.7 + i * 0.83, 0, 0.048, 0.36, 0.048);
   const pole = batch(model);
-  const flag = pennant(looks[theme].accent);
+  const flag = pennant(palette(theme, h).accent);
   const flagGeo = flag.geometry;
   flag.position.y = 3.48;
   stick.add(pole, flag);
@@ -977,7 +1018,7 @@ export function animatedWorld(theme, h) {
     white = '#ffedcc';
   if (theme === 'harbor') {
     const surface = new T.Mesh(
-      new T.PlaneGeometry(185, 185),
+      new T.PlaneGeometry(Math.max(185, 5 * h.length), Math.max(185, 5 * h.length)),
       new T.ShaderMaterial({
         uniforms: { time: { value: 0 } },
         vertexShader:

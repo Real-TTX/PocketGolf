@@ -7,6 +7,7 @@ internal sealed class Golfer(string id, string name, string skin, bool isBot)
     public string Id { get; } = id;
     public string Name { get; } = name;
     public string Skin { get; set; } = skin;
+    public string Club { get; set; } = "classic";
     public bool IsBot { get; } = isBot;
     public Vector2 Position;
     public Vector2 Velocity;

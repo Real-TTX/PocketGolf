@@ -81,6 +81,20 @@ internal static class TrickPhysics
                 case "valve" when b.Velocity.LengthSquared() < 64:
                     b.Velocity += Heading(p.Angle) * p.Strength;
                     return;
+                case "portal":
+                    // A warp has no swept path through the intervening players, cup or walls.
+                    for (int j = 0; j < h.Tricks.Count; j++)
+                    {
+                        var exit = h.Tricks[j];
+                        if (exit.Kind != "exit" || (exit.Skin != p.Skin && exit.Skin != "exit")) continue;
+                        b.Position = Center(exit);
+                        b.Height = Track.Floor(h, exit.Z);
+                        b.Previous = b.Center;
+                        b.Velocity = Heading(exit.Angle) * b.Velocity.Length();
+                        b.Mark("portal", 1);
+                        return;
+                    }
+                    break;
                 case "inlet" when b.Velocity.LengthSquared() > p.Strength * p.Strength:
                     var normal = Vector2.Normalize(previous - Center(p));
                     BallPhysics.Reflect(b, normal);
@@ -101,7 +115,7 @@ internal static class TrickPhysics
         for (int i = 0; i < h.Tricks.Count; i++)
         {
             var p = h.Tricks[i];
-            if (p.Kind is not ("peg" or "ram" or "rail")) continue;
+            if (p.Kind is not ("peg" or "ram" or "rail" or "ghost")) continue;
             if (p.Skin == "turnstile" && b.Velocity.Y <= 0) continue;
             float phase = time * p.Rate + p.Phase;
             float travel = MathF.Sin(phase) * p.Travel;
@@ -109,7 +123,7 @@ internal static class TrickPhysics
             var center = Center(p);
             var surfaceVelocity = Vector2.Zero;
             var radius = p.Radius;
-            if (p.Kind == "rail")
+            if (p.Kind is "rail" or "ghost")
             {
                 var angle = p.Angle + travel;
                 var axis = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
@@ -124,6 +138,18 @@ internal static class TrickPhysics
             float gap = radius + BallPhysics.Radius;
             var offset = b.Position - center;
             if (offset.LengthSquared() >= gap * gap || b.Height > Track.Floor(h, center.Y) + SolidHeight(p)) continue;
+            if (p.Kind == "ghost")
+            {
+                if (b.PhaseSeconds > 0) continue;
+                // A glancing shot should bank even when fast. Measure the component across the membrane.
+                var through = Math.Abs(b.Velocity.Y * MathF.Cos(p.Angle) - b.Velocity.X * MathF.Sin(p.Angle));
+                if (through >= p.Strength)
+                {
+                    b.PhaseSeconds = .28f;
+                    b.Mark("phase", 1);
+                    continue;
+                }
+            }
             var normal = offset.LengthSquared() > .000001f ? Vector2.Normalize(offset) : Vector2.UnitX;
             b.Position = center + normal * gap;
             if (b.Velocity == Vector2.Zero) continue;

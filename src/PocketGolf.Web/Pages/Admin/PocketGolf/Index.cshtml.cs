@@ -16,6 +16,7 @@ public sealed class GolfAdminModel(GolfSettingsStore? settings = null, RoomRegis
 
     [BindProperty] public int MaxPlayers { get; set; }
     [BindProperty] public int MaxBots { get; set; }
+    [BindProperty] public bool AllowEditor { get; set; }
     [BindProperty] public string[] EnabledCourses { get; set; } = [];
     [BindProperty] public long Revision { get; set; }
 
@@ -25,6 +26,7 @@ public sealed class GolfAdminModel(GolfSettingsStore? settings = null, RoomRegis
         var current = settings.Current;
         MaxPlayers = current.MaxPlayers;
         MaxBots = current.MaxBots;
+        AllowEditor = current.AllowEditor;
         Revision = current.Revision;
         EnabledCourses = current.EnabledCourses;
         LoadRooms();
@@ -38,7 +40,7 @@ public sealed class GolfAdminModel(GolfSettingsStore? settings = null, RoomRegis
         {
             try
             {
-                var problem = settings.Save(new GolfSettings(MaxPlayers, MaxBots, EnabledCourses, Revision));
+                var problem = settings.Save(new GolfSettings(MaxPlayers, MaxBots, EnabledCourses, Revision, AllowEditor));
                 if (problem is null)
                 {
                     TempData["Flash"] = "Die Regeln für neue Räume wurden gespeichert.";
@@ -59,7 +61,7 @@ public sealed class GolfAdminModel(GolfSettingsStore? settings = null, RoomRegis
     {
         if (registry is null) return;
         Rooms = registry.Overview().Select(room => new LiveRoom(room.Code,
-            Courses.All.FirstOrDefault(course => course.Id == room.CourseId)?.Name ?? room.CourseId,
+            room.CustomName ?? Courses.All.FirstOrDefault(course => course.Id == room.CourseId)?.Name ?? room.CourseId,
             room.Mode switch { "turns" => "Nacheinander", "duel" => "Duell", _ => "Gleichzeitig" },
             room.Phase switch { "lobby" => "Lobby", "finished" => "Beendet", _ => "Auf der Bahn" },
             room.Players, room.MaxPlayers)).ToArray();

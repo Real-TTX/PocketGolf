@@ -6,10 +6,13 @@ namespace PocketGolf.Tests;
 
 public sealed class BotTests
 {
-    [Fact]
-    public void BotCanHoleOutOnEveryCourseWithoutTheStrokeCap()
+    public static IEnumerable<object[]> CoursesToPlay() => Courses.All.Select(c => new object[] { c.Id });
+
+    [Theory]
+    [MemberData(nameof(CoursesToPlay))]
+    public void BotCanHoleOutOnEveryCourseWithoutTheStrokeCap(string id)
     {
-        foreach (var hole in Courses.All.SelectMany(course => course.Holes))
+        foreach (var hole in Courses.Get(id).Holes)
         {
             var bot = new Golfer("bot:1", "Chip", "classic", true) { Position = new(hole.Tee.X, hole.Tee.Z) };
             bot.Height = ShortcutPhysics.Surface(hole.Shortcut, bot.Position, 0) ?? Track.Floor(hole, hole.Tee.Z);
